@@ -8,14 +8,19 @@
 Данные (CC BY 4.0, в репозиторий не входят) — см. docs/benchmarks.md:
     .bench/guitarset/annotation/*.jams
 
+С ключом --audio ноты берутся не из разметки, а распознаются из микрофонной записи тем же
+кодом, что в разборе песни: так меряется весь путь «звук → табы» на чистой гитаре.
+
 Запуск:
     python scripts/guitarset_tab_bench.py --level full
+    python scripts/guitarset_tab_bench.py --level full --audio 5   # каждая пятая запись
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+from dataclasses import replace
 from pathlib import Path
 
 from guitarset_bench import ANNOTATIONS, OPEN, parse_label
@@ -63,6 +68,29 @@ def load(path: Path) -> tuple[Transcription, list[TabNote], float, float]:
     return tx, truth, beat, offset
 
 
+def heard(path: Path, tx: Transcription, beat: float, offset: float) -> Transcription:
+    """Тот же вход, но ноты гитары распознаны из микрофонной записи (как в разборе песни)."""
+    import librosa
+    import numpy as np
+
+    from fretlines_worker.guitar import listen
+    from fretlines_worker.notes import SR
+
+    wav = ANNOTATIONS.parent / "audio_mono-mic" / f"{path.stem}_mic.wav"
+    audio, _ = librosa.load(wav, sr=SR, mono=True)
+    notes = tuple(
+        Note(
+            (e.start - offset) / beat,
+            max(0.05, (e.end - e.start) / beat),
+            e.pitch,
+            int(40 + 87 * min(1.0, float(e.amplitude))),
+        )
+        for e in listen(audio.astype(np.float32))
+        if e.start >= offset
+    )
+    return replace(tx, guitar=notes)
+
+
 def compare(found: list[TabNote], truth: list[TabNote], tolerance: float) -> tuple[int, int]:
     """Сколько нот гитариста есть в табах и сколько из них на той же струне и ладу."""
     used = [False] * len(found)
@@ -85,6 +113,7 @@ def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--level", default="full", choices=["easy", "medium", "full"])
     parser.add_argument("--json", type=Path)
+    parser.add_argument("--audio", type=int, default=0, metavar="N")
     args = parser.parse_args()
     if not any(ANNOTATIONS.glob("*.jams")):
         raise SystemExit(f"Нет разметки GuitarSet в {ANNOTATIONS}")
@@ -94,8 +123,11 @@ def main() -> None:
     report = {}
     for kind, title in (("solo", "Соло"), ("comp", "Аккомпанемент")):
         notes = hits = same = ours = 0
-        for path in sorted(ANNOTATIONS.glob(f"*_{kind}.jams")):
+        paths = sorted(ANNOTATIONS.glob(f"*_{kind}.jams"))
+        for path in paths[:: args.audio] if args.audio else paths:
             tx, truth, beat, offset = load(path)
+            if args.audio:
+                tx = heard(path, tx, beat, offset)
             part = arrange(tx, [player]).parts[0]
             found = sorted(
                 (offset + b.start / STEPS_PER_BEAT * beat, n.pitch, n.string, n.fret)

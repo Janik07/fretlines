@@ -56,10 +56,21 @@ sit on the same string and fret. All 360 recordings, 62,476 notes.
 
 | Kept / extra / same position | Before | After |
 |---|---|---|
-| Solo, level `full` | 85.2 % / 43.2 % / 42.1 % | 91.2 % / 11.1 % / 61.5 % |
-| Solo, level `medium` | 67.8 % / 49.6 % / 43.3 % | 73.1 % / 16.5 % / 58.7 % |
-| Accompaniment, level `full` | 77.3 % / 51.0 % / 72.0 % | 78.3 % / 50.0 % / 72.4 % |
-| Accompaniment, level `medium` | 63.1 % / 53.7 % / 64.1 % | 63.1 % / 50.1 % / 63.9 % |
+| Solo, level `full` | 85.2 % / 43.2 % / 42.1 % | 92.9 % / 8.7 % / 61.1 % |
+| Solo, level `medium` | 67.8 % / 49.6 % / 43.3 % | 89.2 % / 8.5 % / 58.8 % |
+| Accompaniment, level `full` | 77.3 % / 51.0 % / 72.0 % | 85.5 % / 42.3 % / 73.5 % |
+| Accompaniment, level `medium` | 63.1 % / 53.7 % / 64.1 % | 67.9 % / 42.7 % / 65.0 % |
+
+The same from sound to tab: with `--audio 3` the notes are not taken from the annotation but
+recognised from every third microphone recording by the code the song analysis uses (120
+recordings, 19,009 notes).
+
+| Kept / extra / same position | Before | After |
+|---|---|---|
+| Solo, level `full` | 78.9 % / 48.5 % / 44.9 % | 86.2 % / 21.9 % / 60.0 % |
+| Solo, level `medium` | 66.0 % / 52.0 % / 42.3 % | 83.2 % / 21.2 % / 55.8 % |
+| Accompaniment, level `full` | 69.2 % / 56.5 % / 79.9 % | 74.1 % / 50.3 % / 81.4 % |
+| Accompaniment, level `medium` | 57.9 % / 57.7 % / 67.1 % | 60.6 % / 49.3 % / 68.3 % |
 
 What changed in "After":
 
@@ -82,12 +93,20 @@ What changed in "After":
   notes are tones of the same chords: nobody plucks five strings at once, and between full
   strokes the model hears only a string or two on a separated stem. This was checked on the
   notes of a real separated song as well (not part of the repository).
+- A bar counts as strummed by its chords only when at least 70 % of its notes are tones of
+  the chords. A melody in thirds or sixths is made of two-note chords as well, and one ghost
+  note used to turn it into full chord strokes.
+- In picked bars a chord tone that the shape lacks in the heard octave is played at the heard
+  pitch when it lies under the hand, instead of the same tone an octave away.
+- On `medium`, melody bars keep the sixteenth-note grid: a riff without every second note is a
+  different riff. Strummed and picked bars stay on eighths.
 - Notes that follow each other within one grid step are no longer stacked into a chord, a
   riff over power chords keeps its thirds, and a double stop in a melody is not replaced by
   the chord shape.
 
-How to read these numbers: the input is the annotation, not our note recognition, so this
-measures only the layout on the neck. In accompaniment "extra" is high and "kept" is below
+How to read these numbers: in the first table the input is the annotation, not our note
+recognition, so it measures only the layout on the neck; the second table adds the errors of
+note recognition on a clean guitar. In accompaniment "extra" is high and "kept" is below
 100 % by design: in strummed bars the part plays the whole chord shape instead of the few
 strings that were heard (on a separated stem the model misses strings), and GuitarSet players
 often use other voicings than ours. The levels below `full` use an eighth-note grid. A different string for the same note is not an error in
