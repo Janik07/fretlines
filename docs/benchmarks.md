@@ -6,8 +6,8 @@ with its string and fret. The dataset is not part of this repository. Download i
 `.bench/guitarset/` (the folder is git-ignored):
 
 - `annotation.zip` (39 MB), unpacked into `.bench/guitarset/annotation/`
-- `audio_mono-mic.zip` (657 MB), unpacked into `.bench/guitarset/audio_mono-mic/` (only for the
-  note benchmark)
+- `audio_mono-mic.zip` (657 MB), unpacked into `.bench/guitarset/audio_mono-mic/` (for the
+  note and chord benchmarks and for `--audio` in the tab benchmark)
 
 ## Chord shapes: do we hold chords the way guitarists do?
 
@@ -111,6 +111,32 @@ note recognition on a clean guitar. In accompaniment "extra" is high and "kept" 
 strings that were heard (on a separated stem the model misses strings), and GuitarSet players
 often use other voicings than ours. The levels below `full` use an eighth-note grid. A different string for the same note is not an error in
 itself; the figure shows how close the default is to what players choose.
+
+## Chords: do we name them right?
+
+```bash
+python scripts/guitarset_chords_bench.py
+```
+
+The script runs the chord recognition of the song analysis on the 180 accompaniment
+recordings and compares it with the annotated chords by time. Beats come from the annotation,
+so this measures the chords and not the beat tracking. Seventh chords count by their triad;
+diminished and half-diminished chords are left out.
+
+| Style | Root right | Root and major/minor right |
+|---|---|---|
+| Singer-songwriter | 95.2 % | 94.0 % |
+| Rock | 89.7 % | 87.4 % |
+| Bossa nova | 78.2 % | 76.4 % |
+| Jazz | 61.4 % | 59.9 % |
+| Funk | 49.1 % | 42.0 % |
+| All 180 recordings (87 minutes) | 76.0 % | 73.2 % |
+
+How to read these numbers: there is one guitar and no bass. In funk and jazz the guitarist
+often leaves the root out (a C#7 played as its third, fifth and seventh sounds like a G#
+minor chord), and that is what the errors are: the chord a fifth above or the relative major,
+with the changes in the right places. In a real song the bass stem gives the root, so these
+styles should do better there; nothing was tuned on this benchmark.
 
 ## Notes: how well do we hear the guitar?
 

@@ -85,6 +85,10 @@ Riffs and solos in the "as recorded" part, from sound to tab (60 solo recordings
 notes): 86 % of the guitarist's notes reach the tab (79 % in v0.2.0), 22 % of the tab notes
 are extra (49 %), and 60 % land on the same string and fret the guitarist used (45 %).
 
+Chord recognition on the 180 accompaniment recordings (one guitar, no bass): the root and
+major/minor are right 94 % of the time in singer-songwriter style and 87 % in rock, and less
+in bossa nova (76 %), jazz (60 %) and funk (42 %), where guitarists leave the root out.
+
 Note recognition on the same dataset (360 clean solo-guitar recordings): F1 0.79, precision
 0.81, recall 0.77. In a full song the guitar is first separated from the mix, so expect less.
 
