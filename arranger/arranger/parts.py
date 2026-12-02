@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import bisect
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import partial
 from itertools import pairwise
 
@@ -937,6 +937,15 @@ def _by_bars(ctx: Context, groups: Sequence[_Group]) -> dict[int, list[_Group]]:
     return {bar: _without_stray_highs(items) for bar, items in per_bar.items()}
 
 
+def _unclipped(groups: Sequence[_Group]) -> list[_Group]:
+    """Созвучия по порядку, каждое кончается не позже начала следующего."""
+    out: list[_Group] = []
+    for group, nxt in zip(groups, [*groups[1:], None], strict=True):
+        end = group.end if nxt is None else min(group.end, max(nxt.start, group.start + 1))
+        out.append(group if end == group.end else replace(group, end=end))
+    return out
+
+
 def original_part(
     ctx: Context,
     instrument: Instrument,
@@ -967,6 +976,17 @@ def original_part(
     texture = {
         bar: _texture(fine.get(bar) or items, at, h) for bar, items in per_bar.items() if items
     }
+    if level == "medium":
+        # Мелодию (рифф, соло) на «средне» пишем целиком, шестнадцатыми: если выбросить из
+        # риффа каждую вторую ноту, получится другой рифф. Проще он становится за счёт двух
+        # голосов и грифа до 12-го лада, а бой и перебор остаются на сетке восьмых.
+        groups = _unclipped(
+            [
+                g
+                for bar in sorted(per_bar)
+                for g in (fine.get(bar, per_bar[bar]) if texture[bar] == "line" else per_bar[bar])
+            ]
+        )
     if level == "easy":  # на «легко» в бое — только удары на доли
         groups = [
             g

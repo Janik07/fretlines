@@ -156,7 +156,23 @@ def test_fast_run_on_the_eighth_grid_stays_a_line(song: Transcription) -> None:
     # Гамма шестнадцатыми на уровне с сеткой восьмых: соседние ноты не склеиваются в двузвучия.
     run = [60, 62, 64, 65, 67, 69, 71, 72, 74, 72, 71, 69, 67, 65, 64, 62]
     notes = [Note(i * 0.25, 0.2, pitch, 90) for i, pitch in enumerate(run)]
-    assert _line(song, notes, "medium") == [[pitch] for pitch in run[::2]]
+    played = _line(song, notes, "easy")
+    assert len(played) == 8
+    assert all(len(pitches) == 1 for pitches in played)
+
+
+def test_medium_level_keeps_every_note_of_a_riff(song: Transcription) -> None:
+    # На «средне» мелодия остаётся шестнадцатыми: рифф без каждой второй ноты — другой рифф.
+    run = [60, 62, 64, 65, 67, 69, 71, 72, 74, 72, 71, 69, 67, 65, 64, 62]
+    notes = [Note(i * 0.25, 0.2, pitch, 90) for i, pitch in enumerate(run)]
+    assert _line(song, notes, "medium") == [[pitch] for pitch in run]
+    # …а бой на «средне» по-прежнему восьмыми.
+    strums = [
+        Note(i * 0.25 + k * 0.01, 0.2, pitch, 90)
+        for i in range(16)
+        for k, pitch in enumerate((48, 52, 55, 60, 64))
+    ]
+    assert len(_line(song, strums, "medium")) == 8
 
 
 def test_grace_note_does_not_turn_into_a_chord(song: Transcription) -> None:
