@@ -56,10 +56,10 @@ sit on the same string and fret. All 360 recordings, 62,476 notes.
 
 | Kept / extra / same position | Before | After |
 |---|---|---|
-| Solo, level `full` | 85.2 % / 43.2 % / 42.1 % | 91.2 % / 11.0 % / 61.5 % |
-| Solo, level `medium` | 67.8 % / 49.6 % / 43.3 % | 72.3 % / 18.0 % / 58.4 % |
-| Accompaniment, level `full` | 77.3 % / 51.0 % / 72.0 % | 78.3 % / 49.7 % / 72.4 % |
-| Accompaniment, level `medium` | 63.1 % / 53.7 % / 64.1 % | 62.9 % / 51.0 % / 63.8 % |
+| Solo, level `full` | 85.2 % / 43.2 % / 42.1 % | 91.2 % / 11.1 % / 61.5 % |
+| Solo, level `medium` | 67.8 % / 49.6 % / 43.3 % | 73.1 % / 16.5 % / 58.7 % |
+| Accompaniment, level `full` | 77.3 % / 51.0 % / 72.0 % | 78.3 % / 50.0 % / 72.4 % |
+| Accompaniment, level `medium` | 63.1 % / 53.7 % / 64.1 % | 63.1 % / 50.1 % / 63.9 % |
 
 What changed in "After":
 
@@ -75,6 +75,13 @@ What changed in "After":
   only the top string was heard" now also requires the top notes to be chord tones, with at
   most three different ones per chord. Before, it turned such melodies into full chord
   strokes; this is where most of the extra notes in solos came from.
+- Whether a bar is strummed, picked or a melody is decided on the sixteenth-note grid for
+  every level. On the eighth-note grid of `medium` and `easy`, neighbouring strokes merged and
+  the decision changed with the level.
+- A bar with one stroke heard on five or more strings is a strum when nearly all its other
+  notes are tones of the same chords: nobody plucks five strings at once, and between full
+  strokes the model hears only a string or two on a separated stem. This was checked on the
+  notes of a real separated song as well (not part of the repository).
 - Notes that follow each other within one grid step are no longer stacked into a chord, a
   riff over power chords keeps its thirds, and a double stop in a melody is not replaced by
   the chord shape.

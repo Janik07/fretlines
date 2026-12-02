@@ -246,3 +246,23 @@ def test_chord_diagrams_up_the_neck_start_from_their_first_fret(song: Transcript
     # Открытым аккордам первый лад не нужен.
     low = arrange(song, [PlayerSetup(id="p1", name="", roles=("rhythm",), difficulty="easy")])
     assert "firstfret" not in to_alphatex(low, title="t")
+
+
+def test_one_wide_stroke_makes_the_bar_a_strum_on_every_level(song: Transcription) -> None:
+    # Удар по пяти струнам слышен целиком один раз, дальше модель ловит по одной струне аккорда.
+    notes = [Note(k * 0.01, 0.4, pitch, 100) for k, pitch in enumerate((48, 52, 55, 60, 64))]
+    notes += [
+        Note(0.5 + i * 0.5, 0.4, pitch, 90) for i, pitch in enumerate((64, 60, 64, 55, 64, 60))
+    ]
+    for level in ("full", "medium"):
+        played = _line(song, notes, level)
+        assert len(played) == 7
+        assert all(len(pitches) >= 3 for pitches in played), level
+
+
+def test_texture_does_not_depend_on_the_level_grid(song: Transcription) -> None:
+    # Мелодия шестнадцатыми мимо аккорда: на сетке восьмых она не должна стать боем.
+    run = [62, 65, 62, 65, 69, 65, 69, 71, 69, 71, 74, 71, 69, 65, 62, 65]
+    notes = [Note(i * 0.25, 0.2, pitch, 90) for i, pitch in enumerate(run)]
+    assert all(len(pitches) == 1 for pitches in _line(song, notes, "medium"))
+    assert all(len(pitches) == 1 for pitches in _line(song, notes, "easy"))

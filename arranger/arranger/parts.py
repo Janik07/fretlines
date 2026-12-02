@@ -579,6 +579,13 @@ _TREBLE_SHARE = 0.7
 _REPEAT_SHARE = 0.4
 _TOP_IN_CHORD = 0.9  # такая доля верхних нот — тоны аккорда
 _TOP_PITCHES = 3  # и столько разных верхних нот на один аккорд, не больше
+# Удар по стольким струнам разом — точно бой, а не щипок пальцами. Хватает одного на такт,
+# если почти все остальные ноты такта — тоны его аккордов.
+_FULL_SIZE = 5
+_FULL_STROKES = 1
+_FULL_IN_CHORD = 0.9
+_TOP_FULL = 1  # а если в такте есть столько ударов, слышных целиком,
+_TOP_FULL_IN_CHORD = 0.7  # то хватает такой доли тонов аккорда среди верхних нот
 # Столько нот мимо аккорда — это уже мелодия (рифф, соло): её играем нота в ноту.
 _LINE_SHARE = 0.3
 # Насколько важно попасть аппликатурой в ноты записи: это довод в пользу позиции на грифе, но
@@ -605,9 +612,11 @@ class _Group:
     loudness: tuple[int, ...]
 
 
-def original_groups(ctx: Context, instrument: Instrument, level: Difficulty) -> list[_Group]:
-    """Ноты записи → созвучия на сетке уровня, перенесённые в диапазон инструмента."""
-    grid = GRID[level]
+def original_groups(
+    ctx: Context, instrument: Instrument, level: Difficulty, grid: int | None = None
+) -> list[_Group]:
+    """Ноты записи → созвучия на сетке уровня (или на grid), перенесённые в диапазон инструмента."""
+    grid = grid or GRID[level]
     low = instrument.lowest
     high = instrument.open_pitch(1) + min(MAX_FRET[level], instrument.frets)
     # Сначала собираем ноты одного удара (они расходятся на десятки мс), потом — на сетку:
@@ -767,11 +776,16 @@ def _texture(items: Sequence[_Group], segment_at: Callable[[int], int | None], h
     и по одному удару табы превращаются в мешанину аккордов и двузвучий.
     """
     multi = sum(len(g.pitches) >= 2 for g in items)
-    if (
-        len(items) >= 2
-        and any(len(g.pitches) >= _STRUM_NOTES for g in items)
-        and multi >= _STRUM_BAR_SHARE * len(items)
-    ):
+    full = sum(len(g.pitches) >= _STRUM_NOTES for g in items)  # удары, слышные целиком
+    if len(items) >= 2 and full and multi >= _STRUM_BAR_SHARE * len(items):
+        return "strum"
+    # …или хотя бы один удар слышен по пяти струнам — перебором столько нот разом не взять, —
+    # а остальные ноты такта — тоны тех же аккордов: между ударами модель на отделённой
+    # дорожке слышит по одной-две струны.
+    notes = [(segment_at(g.start), pitch) for g in items for pitch in g.pitches]
+    chordal = sum(s is not None and p % 12 in h.timeline[s].chord.pitch_classes for s, p in notes)
+    wide = sum(len(g.pitches) >= _FULL_SIZE for g in items)
+    if wide >= _FULL_STROKES and chordal >= _FULL_IN_CHORD * len(notes):
         return "strum"
     tops = [(segment_at(g.start), g.pitches[-1]) for g in items if g.pitches[-1] >= _TREBLE]
     repeats = sum(a == b for a, b in pairwise(tops))  # та же нота на том же аккорде
@@ -779,7 +793,7 @@ def _texture(items: Sequence[_Group], segment_at: Callable[[int], int | None], h
         len(tops) >= 5
         and len(tops) >= _TREBLE_SHARE * len(items)
         and repeats >= _REPEAT_SHARE * (len(tops) - 1)
-        and _held_tops(tops, h)
+        and _held_tops(tops, h, full)
     ):
         return "strum"
     outside = total = 0
@@ -791,16 +805,21 @@ def _texture(items: Sequence[_Group], segment_at: Callable[[int], int | None], h
     return "line" if outside >= _LINE_SHARE * total else "pick"
 
 
-def _held_tops(tops: Sequence[tuple[int | None, int]], h: Harmony) -> bool:
+def _held_tops(tops: Sequence[tuple[int | None, int]], h: Harmony, full: int) -> bool:
     """Верхние ноты похожи на верхнюю струну боя: это тоны аккорда, и разных на аккорд мало.
 
     Мелодия тоже повторяет ноты, но ходит по ступеням и мимо аккорда — её бой подменять не должен.
+    Если в такте есть удар, слышный целиком (full), это уже довод за бой: тогда хватает того,
+    что верхние ноты в основном из аккорда, — между ударами модель слышит то одну струну, то
+    другую, а на отделённой дорожке к ним примешиваются чужие ноты.
     """
     per_chord: dict[int | None, set[int]] = {}
     inside = 0
     for segment, pitch in tops:
         per_chord.setdefault(segment, set()).add(pitch)
         inside += segment is not None and pitch % 12 in h.timeline[segment].chord.pitch_classes
+    if full >= _TOP_FULL and inside >= _TOP_FULL_IN_CHORD * len(tops):
+        return True
     return inside >= _TOP_IN_CHORD * len(tops) and all(
         len(pitches) <= _TOP_PITCHES for pitches in per_chord.values()
     )
@@ -861,6 +880,13 @@ def _stroke_strings(
     return tuple((string, fret) for string, fret, _ in shape if string <= reach)
 
 
+def _by_bars(ctx: Context, groups: Sequence[_Group]) -> dict[int, list[_Group]]:
+    per_bar: dict[int, list[_Group]] = {}
+    for group in groups:
+        per_bar.setdefault(group.start // ctx.bar_steps, []).append(group)
+    return {bar: _without_stray_highs(items) for bar, items in per_bar.items()}
+
+
 def original_part(
     ctx: Context,
     instrument: Instrument,
@@ -876,17 +902,21 @@ def original_part(
     (рифф, соло, где много нот мимо аккорда) раскладывается по грифу нота в ноту.
     Возвращает и аккорды с выбранными аппликатурами — для диаграмм над табами.
     """
-    per_bar: dict[int, list[_Group]] = {}
-    for group in original_groups(ctx, instrument, level):
-        per_bar.setdefault(group.start // ctx.bar_steps, []).append(group)
-    per_bar = {bar: _without_stray_highs(items) for bar, items in per_bar.items()}
+    per_bar = _by_bars(ctx, original_groups(ctx, instrument, level))
     groups = [g for bar in sorted(per_bar) for g in per_bar[bar]]
     if not groups:
         return [], h
     if level != "easy":  # на «легко» — самые удобные аппликатуры, позиция записи не важна
         h = recorded_harmony(ctx, groups, h, instrument, level, pins)
     at = _segment_index(h.timeline)
-    texture = {bar: _texture(items, at, h) for bar, items in per_bar.items() if items}
+    # Что гитара делает в такте, решаем по самой мелкой сетке: от уровня сложности это не
+    # зависит, а на сетке восьмых соседние удары сливаются и бой становится не похож на бой.
+    fine = (
+        per_bar if GRID[level] == 1 else _by_bars(ctx, original_groups(ctx, instrument, level, 1))
+    )
+    texture = {
+        bar: _texture(fine.get(bar) or items, at, h) for bar, items in per_bar.items() if items
+    }
     if level == "easy":  # на «легко» в бое — только удары на доли
         groups = [
             g
