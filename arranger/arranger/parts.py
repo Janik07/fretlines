@@ -878,6 +878,47 @@ def _snap(group: _Group, shape: Sequence[tuple[int, int, int]]) -> list[tuple[in
     return sorted(out)
 
 
+def _picked(
+    group: _Group, shape: Sequence[tuple[int, int, int]], instrument: Instrument, span: int
+) -> list[tuple[int, int]]:
+    """Ноты перебора → струны: та же высота в аппликатуре, иначе та же высота под рукой.
+
+    Тон аккорда, которого в аппликатуре нет в нужной октаве, рука достаёт свободным пальцем
+    или на соседней струне — играем его той же высотой, что в записи. Только если под рукой
+    его не взять, берём тот же тон аппликатуры в соседней октаве. Ноты мимо аккорда, как и
+    раньше, отбрасываем: на отделённой дорожке это чаще просочившийся голос.
+    """
+    held = {string: fret for string, fret, _ in shape}
+    tones = {sounding % 12 for _, _, sounding in shape}
+    fretted = [fret for fret in held.values() if fret > 0]
+    low = min(fretted) if fretted else 1
+    high = max(low + span - 1, max(fretted, default=0))
+    used: set[int] = set()
+    out: list[tuple[int, int]] = []
+    for i in sorted(range(len(group.pitches)), key=lambda i: -group.loudness[i]):
+        pitch = group.pitches[i]
+        spots = [(s, f) for s, f, sounding in shape if sounding == pitch and s not in used]
+        if not spots and pitch % 12 in tones:
+            spots = [
+                (s, f)
+                for s, f in instrument.positions(pitch)
+                if s not in used and (f == 0 or low <= f <= high)
+            ]
+        if not spots:
+            spots = [
+                (s, f)
+                for s, f, sounding in shape
+                if s not in used and sounding % 12 == pitch % 12 and abs(sounding - pitch) <= 12
+            ][:1]
+        if spots:
+            string, fret = min(
+                spots, key=lambda spot: (abs(spot[1] - held.get(spot[0], low)), spot[0])
+            )
+            used.add(string)
+            out.append((string, fret))
+    return sorted(out)
+
+
 def _stroke_strings(
     shape: Sequence[tuple[int, int, int]], snapped: Sequence[tuple[int, int]], stroke: Stroke
 ) -> tuple[tuple[int, int], ...]:
@@ -958,7 +999,7 @@ def original_part(
             # Рука ходит вверх-вниз по сетке уровня: вниз — на долю (или восьмую), вверх — между.
             stroke = "down" if group.start % (2 * GRID[level]) == 0 else "up"
             chosen = _stroke_strings(shape, snapped, stroke)
-        elif snapped:
+        elif snapped := _picked(group, shape, instrument, SPAN[level]) or snapped:
             # Верхние струны и бас перебора — сколько нот разом позволяет уровень.
             voices = _ORIGINAL_VOICES[level]
             if len(snapped) <= voices:

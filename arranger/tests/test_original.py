@@ -280,3 +280,14 @@ def test_melody_in_thirds_is_not_replaced_by_chord_strokes(song: Transcription) 
     played = _line(song, notes, "full")
     assert [pitches[:2] for pitches in played] == [list(pair) for pair in thirds]
     assert max(len(pitches) for pitches in played) <= 3
+
+
+def test_picked_chord_tone_keeps_its_octave_when_it_is_under_the_hand(song: Transcription) -> None:
+    # Перебор по открытому C, но вместо E4 первой струны звучит G4: его в аппликатуре нет
+    # (есть только G3), зато он под рукой — третий лад первой струны.
+    pattern = [48, 55, 60, 67, 60, 55, 48, 55]
+    notes = tuple(Note(i * 0.5, 0.45, pitch, 90) for i, pitch in enumerate(pattern))
+    part = arrange(replace(song, guitar=notes, guitar_source="guitar"), [_player("easy")]).parts[0]
+    bar = [b for b in part.beats if b.start < 4 * STEPS_PER_BEAT]
+    assert [b.notes[0].pitch for b in bar] == pattern
+    assert max(n.fret for b in bar for n in b.notes) <= 3
