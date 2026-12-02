@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -40,6 +41,11 @@ _STAY_WEAK = 0.96
 # одна CQT путает аккорды с общими нотами (Am ↔ F ↔ C), одни ноты теряют тихие голоса.
 NOTE_CHROMA_WEIGHT = 0.4
 _NOTE_FLOOR = 0.12  # слабые вероятности нот — шум, в хрому не идут
+# Тональность по аккордам: вес времени на тоническом аккорде, прибавка за тонику в начале и
+# в конце, вес сходства хромы с профилем тональности.
+_KEY_HOME = 0.5
+_KEY_EDGE = 0.1
+_KEY_CHROMA = 0.5
 
 
 @dataclass(frozen=True)
@@ -93,18 +99,50 @@ def per_beat(
     return out / np.maximum(counts, 1)
 
 
+def _key_scores(profile: NDArray[np.float64]) -> dict[Key, float]:
+    """Насколько суммарная хрома похожа на профиль каждой из 24 тональностей."""
+    scores: dict[Key, float] = {}
+    for tonic in range(12):
+        rolled = np.roll(profile, -tonic)
+        scores[Key(tonic, "major")] = float(np.corrcoef(rolled, _MAJOR)[0, 1])
+        scores[Key(tonic, "minor")] = float(np.corrcoef(rolled, _MINOR)[0, 1])
+    return scores
+
+
 def estimate_key(profile: NDArray[np.float64]) -> tuple[Key, float]:
     """Тональность — профиль, сильнее всего похожий на суммарную хрому."""
     if not np.any(profile):
         return Key(0, "major"), 0.0
-    scores: list[tuple[float, Key]] = []
-    for tonic in range(12):
-        rolled = np.roll(profile, -tonic)
-        scores.append((float(np.corrcoef(rolled, _MAJOR)[0, 1]), Key(tonic, "major")))
-        scores.append((float(np.corrcoef(rolled, _MINOR)[0, 1]), Key(tonic, "minor")))
-    scores.sort(key=lambda item: item[0], reverse=True)
-    best, second = scores[0][0], scores[1][0]
-    return scores[0][1], round(max(0.0, best - second) * 5 + max(0.0, best), 3)
+    ranked = sorted(_key_scores(profile).items(), key=lambda item: item[1], reverse=True)
+    best, second = ranked[0][1], ranked[1][1]
+    return ranked[0][0], round(max(0.0, best - second) * 5 + max(0.0, best), 3)
+
+
+def refine_key(chords: Sequence[ChordSpan], profile: NDArray[np.float64], fallback: Key) -> Key:
+    """Тональность по найденным аккордам: в какой из них аккорды — ступени, а тоника — дома.
+
+    Одна хрома путает тональность с соседней по квинте (у до мажора и соль мажора шесть общих
+    нот из семи), а аккорды различают их сразу: фа мажор есть только в первой. Считаем долю
+    времени на трезвучиях ступеней, добавляем долю времени на тонике и то, что песня с неё
+    начинается или ею кончается, — так выбирается и лад из пары параллельных тональностей.
+    Хрома остаётся доводом при равенстве. Веса проверены на GuitarSet (docs/benchmarks.md).
+    """
+    if not chords or not np.any(profile):
+        return fallback
+    total = sum(c.end - c.start for c in chords)
+    if total <= 0:
+        return fallback
+    played = [(c.end - c.start, (c.chord.root, _triad_kind(c.chord))) for c in chords]
+    chroma = _key_scores(profile)
+    scores: dict[Key, float] = {}
+    for key, similarity in chroma.items():
+        steps = _diatonic(key)
+        home = (key.tonic, "maj" if key.mode == "major" else "min")
+        fit = sum(length for length, triad in played if triad in steps) / total
+        rest = sum(length for length, triad in played if triad == home) / total
+        edges = (played[0][1] == home) + (played[-1][1] == home)
+        scores[key] = fit + _KEY_HOME * rest + _KEY_EDGE * edges + _KEY_CHROMA * similarity
+    return max(scores, key=lambda key: scores[key])
 
 
 def _templates() -> tuple[list[Chord], NDArray[np.float64]]:
@@ -252,5 +290,10 @@ def analyze(
     key_profile /= max(float(key_profile.sum()), 1e-9)
     bass_profile = bass.sum(axis=1) / max(float(bass.sum()), 1e-9)
     key, confidence = estimate_key(key_profile + 0.5 * bass_profile)
-    chords = recognize_chords(harmonic, bass, energy, key, grid.beats_per_bar)
-    return Harmony(key, confidence, to_spans(chords))
+    spans = to_spans(recognize_chords(harmonic, bass, energy, key, grid.beats_per_bar))
+    refined = refine_key(spans, key_profile + 0.5 * bass_profile, key)
+    if refined != key:
+        # Тональность слегка подсказывает аккорды (ступени — при сомнениях): пересчитываем.
+        key = refined
+        spans = to_spans(recognize_chords(harmonic, bass, energy, key, grid.beats_per_bar))
+    return Harmony(key, confidence, spans)

@@ -1,10 +1,11 @@
 import numpy as np
 import pytest
 
+from arranger.model import ChordSpan
 from arranger.theory import Key, parse_chord
 from fretlines_worker.errors import AnalysisError
 from fretlines_worker.grid import BeatGrid
-from fretlines_worker.harmony import estimate_key, recognize_chords, to_spans
+from fretlines_worker.harmony import estimate_key, recognize_chords, refine_key, to_spans
 from fretlines_worker.pitch import MELODY, segment
 
 
@@ -84,6 +85,36 @@ def test_key_of_a_major_scale_profile() -> None:
     key, confidence = estimate_key(profile)
     assert key == Key(7, "major")
     assert confidence > 0
+
+
+def _spans(*names: str) -> tuple[ChordSpan, ...]:
+    return tuple(
+        ChordSpan(i * 4.0, i * 4.0 + 4.0, parse_chord(name)) for i, name in enumerate(names)
+    )
+
+
+def _scale_profile(tonic: int) -> np.ndarray:
+    profile = np.zeros(12)
+    for step in (0, 2, 4, 5, 7, 9, 11):
+        profile[(tonic + step) % 12] = 1.0
+    return profile
+
+
+def test_chords_settle_the_key_between_fifth_neighbours() -> None:
+    # Хрома похожа на соль мажор, но в песне есть фа мажор и она стоит на до: это до мажор.
+    chords = _spans("C", "F", "G", "C", "Am", "F", "G", "C")
+    assert refine_key(chords, _scale_profile(7), Key(7, "major")) == Key(0, "major")
+
+
+def test_tonic_chord_picks_the_mode_of_relative_keys() -> None:
+    # Те же ноты, что в до мажоре, но песня начинается, кончается и больше всего стоит на Am.
+    chords = _spans("Am", "F", "Am", "G", "Am", "Dm", "E", "Am")
+    assert refine_key(chords, _scale_profile(0), Key(0, "major")) == Key(9, "minor")
+
+
+def test_key_stays_when_there_are_no_chords() -> None:
+    assert refine_key((), _scale_profile(0), Key(2, "major")) == Key(2, "major")
+    assert refine_key(_spans("C", "G"), np.zeros(12), Key(2, "major")) == Key(2, "major")
 
 
 def test_vibrato_becomes_one_note_and_glides_split() -> None:
