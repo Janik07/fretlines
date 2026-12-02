@@ -266,3 +266,17 @@ def test_texture_does_not_depend_on_the_level_grid(song: Transcription) -> None:
     notes = [Note(i * 0.25, 0.2, pitch, 90) for i, pitch in enumerate(run)]
     assert all(len(pitches) == 1 for pitches in _line(song, notes, "medium"))
     assert all(len(pitches) == 1 for pitches in _line(song, notes, "easy"))
+
+
+def test_melody_in_thirds_is_not_replaced_by_chord_strokes(song: Transcription) -> None:
+    # Мелодия терциями мимо аккорда C; у одной из терций модель услышала призвук октавой выше.
+    thirds = [(62, 65), (64, 67), (65, 69), (62, 65), (59, 62), (62, 65)]
+    notes = [
+        Note(i * 0.5 + k * 0.01, 0.45, p, 90)
+        for i, pair in enumerate(thirds)
+        for k, p in enumerate(pair)
+    ]
+    notes.append(Note(1.02, 0.3, 81, 60))
+    played = _line(song, notes, "full")
+    assert [pitches[:2] for pitches in played] == [list(pair) for pair in thirds]
+    assert max(len(pitches) for pitches in played) <= 3

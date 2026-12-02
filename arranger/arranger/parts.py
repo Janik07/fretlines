@@ -571,6 +571,10 @@ _STRUM_NOTES = 3  # столько нот на одной доле — это у
 _STRUM_SPREAD = 0.1
 # Такт считается «боем», если в нём столько ударов (созвучий от двух нот) от всех событий.
 _STRUM_BAR_SHARE = 0.6
+# …и если такая доля нот такта — тоны его аккордов. Мелодия двойными нотами тоже состоит из
+# созвучий, но идёт мимо аккорда, а её призвук даёт третью ноту. Запас — на аккорды, которые
+# разбор упростил (sus4 и add9 записаны как обычное трезвучие).
+_STRUM_IN_CHORD = 0.7
 # …или если верхняя нота раз за разом повторяется: в бое модель на отделённой дорожке часто
 # слышит только верхнюю струну, а в переборе соседние ноты идут по разным струнам. Повторы
 # ниже G3 — это бас, а не бой.
@@ -777,13 +781,18 @@ def _texture(items: Sequence[_Group], segment_at: Callable[[int], int | None], h
     """
     multi = sum(len(g.pitches) >= 2 for g in items)
     full = sum(len(g.pitches) >= _STRUM_NOTES for g in items)  # удары, слышные целиком
-    if len(items) >= 2 and full and multi >= _STRUM_BAR_SHARE * len(items):
+    notes = [(segment_at(g.start), pitch) for g in items for pitch in g.pitches]
+    chordal = sum(s is not None and p % 12 in h.timeline[s].chord.pitch_classes for s, p in notes)
+    if (
+        len(items) >= 2
+        and full
+        and multi >= _STRUM_BAR_SHARE * len(items)
+        and chordal >= _STRUM_IN_CHORD * len(notes)
+    ):
         return "strum"
     # …или хотя бы один удар слышен по пяти струнам — перебором столько нот разом не взять, —
     # а остальные ноты такта — тоны тех же аккордов: между ударами модель на отделённой
     # дорожке слышит по одной-две струны.
-    notes = [(segment_at(g.start), pitch) for g in items for pitch in g.pitches]
-    chordal = sum(s is not None and p % 12 in h.timeline[s].chord.pitch_classes for s, p in notes)
     wide = sum(len(g.pitches) >= _FULL_SIZE for g in items)
     if wide >= _FULL_STROKES and chordal >= _FULL_IN_CHORD * len(notes):
         return "strum"
