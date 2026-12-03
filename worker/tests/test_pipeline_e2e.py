@@ -56,3 +56,30 @@ def test_full_pipeline_finds_the_progression(tmp_path: Path) -> None:
     )
     assert best >= 0.8, json.dumps(tx["chords"][:12], ensure_ascii=False)
     assert meta.get("duration")
+
+
+@pytest.mark.slow
+def test_full_pipeline_with_the_model_that_hears_strings(tmp_path: Path) -> None:
+    models = Path.cwd() / ".models"
+    if not (models / "guitab" / "guitab_e25.safetensors").exists():
+        pytest.skip("веса Guitab не скачаны (режим выключен)")
+    audio, _ = make_song()
+    sf.write(tmp_path / "source.wav", audio.T, SR)
+    analysis = run_analysis(
+        tmp_path,
+        source_url=None,
+        device="cpu",
+        report=lambda stage, fraction: None,
+        on_meta=lambda meta: None,
+        models_dir=models,
+        guitar_model="guitab",
+    )
+    assert not any("Точная модель" in warning for warning in analysis["warnings"])
+    tx = analysis["transcription"]
+    if tx["guitar_source"] != "guitar":
+        pytest.skip("в синтетической песне гитарная дорожка не выделилась")
+    assert analysis["guitar_model"] == "guitab-e25"
+    assert tx["guitar"]
+    opens = {6: 40, 5: 45, 4: 50, 3: 55, 2: 59, 1: 64}
+    for note in tx["guitar"]:
+        assert note["pitch"] == opens[note["string"]] + note["fret"]
