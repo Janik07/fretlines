@@ -83,6 +83,8 @@ class SongOut(BaseModel):
 
 class ImportIn(BaseModel):
     url: str = Field(min_length=8, max_length=2000)
+    # Чем слушать гитару в этом разборе; None — как в настройках (см. Settings.guitar_model).
+    guitar_model: Literal["basic-pitch", "guitab"] | None = None
 
 
 class SongPatch(BaseModel):

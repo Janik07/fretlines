@@ -81,7 +81,11 @@ def list_songs(engine: EngineDep) -> list[SongOut]:
 
 @router.post("/songs", status_code=status.HTTP_201_CREATED)
 async def upload_song(
-    file: UploadFile, settings: SettingsDep, engine: EngineDep, runner: RunnerDep
+    file: UploadFile,
+    settings: SettingsDep,
+    engine: EngineDep,
+    runner: RunnerDep,
+    guitar_model: Annotated[Literal["basic-pitch", "guitab"] | None, Query()] = None,
 ) -> SongOut:
     name = file.filename or "track"
     ext = Path(name).suffix.lower().lstrip(".")
@@ -117,7 +121,7 @@ async def upload_song(
         song = Song(id=song_id, title=_clean_title(name), source_kind="file", filename=name[:300])
         session.add(song)
         session.commit()
-    runner.submit(song_id)
+    runner.submit(song_id, guitar_model)
     return SongOut.of(song)
 
 
@@ -139,7 +143,7 @@ def import_song(
         song = Song(id=song_id, title=f"Трек с {host}", source_kind="url", source_url=url)
         session.add(song)
         session.commit()
-    runner.submit(song_id)
+    runner.submit(song_id, body.guitar_model)
     return SongOut.of(song)
 
 

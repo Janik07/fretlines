@@ -123,8 +123,9 @@ What to know before turning it on:
   and fret are used where they still give the same note, and Fretlines places the rest itself.
 - The guitar step takes about five times longer on a CPU (still several times faster than the
   song plays).
-- One song can be switched without touching `.env`: the "Tracks" tab of the studio has a
-  "Guitar notes" block that analyses the song again with the other model.
+- It can be chosen per song without touching `.env`: tick "Precise guitar model" in the upload
+  form, or use the "Guitar notes" block on the "Tracks" tab of the studio, which analyses the
+  song again with the other model.
 
 ## Getting started
 

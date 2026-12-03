@@ -227,12 +227,14 @@ export const api = {
   meta: () => request<Meta>("/meta"),
   songs: () => request<Song[]>("/songs"),
   song: (id: string) => request<Song>(`/songs/${id}`),
-  upload: (file: File) => {
+  upload: (file: File, guitarModel?: GuitarModel) => {
     const form = new FormData();
     form.append("file", file);
-    return request<Song>("/songs", { method: "POST", body: form });
+    const query = guitarModel ? `?guitar_model=${guitarModel}` : "";
+    return request<Song>(`/songs${query}`, { method: "POST", body: form });
   },
-  importUrl: (url: string) => request<Song>("/songs/import", json("POST", { url })),
+  importUrl: (url: string, guitarModel?: GuitarModel) =>
+    request<Song>("/songs/import", json("POST", guitarModel ? { url, guitar_model: guitarModel } : { url })),
   update: (id: string, patch: { title?: string; artist?: string; setup?: StudioSetup }) =>
     request<Song>(`/songs/${id}`, json("PATCH", patch)),
   remove: (id: string) => request<undefined>(`/songs/${id}`, { method: "DELETE" }),

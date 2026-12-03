@@ -158,3 +158,20 @@ def test_retry_can_pick_the_guitar_model_for_this_run(client: TestClient, ready_
         client.post(f"/api/songs/{ready_song}/retry", params={"guitar_model": "magic"}).status_code
         == 422
     )
+
+
+def test_new_song_can_ask_for_the_guitar_model(client: TestClient) -> None:
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    files = {"file": ("riff.mp3", b"ID3" + b"\x00" * 64, "audio/mpeg")}
+    uploaded = client.post("/api/songs", files=files, params={"guitar_model": "guitab"})
+    assert uploaded.status_code == 201
+    link = {"url": "https://example.com/watch?v=1", "guitar_model": "guitab"}
+    imported = client.post("/api/songs/import", json=link)
+    assert imported.status_code == 201
+    assert runner._guitar_models == {
+        uploaded.json()["id"]: "guitab",
+        imported.json()["id"]: "guitab",
+    }
+    # Без выбора — как в настройках сервера.
+    plain = client.post("/api/songs/import", json={"url": "https://example.com/watch?v=2"})
+    assert plain.json()["id"] not in runner._guitar_models

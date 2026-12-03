@@ -34,6 +34,16 @@ function Strings({ active }: { active: boolean }) {
   );
 }
 
+const PRECISE_KEY = "fretlines-guitar-model-precise";
+
+function readPrecise(): boolean {
+  try {
+    return localStorage.getItem(PRECISE_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function Intake() {
   const meta = useMeta();
   const [mode, setMode] = useState<Mode>("file");
@@ -42,6 +52,7 @@ export function Intake() {
   const [url, setUrl] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [precise, setPrecise] = useState(readPrecise);
   const input = useRef<HTMLInputElement>(null);
   const limit = meta?.limits.max_upload_mb ?? 50;
 
@@ -58,7 +69,8 @@ export function Intake() {
     }
     setBusy(true);
     try {
-      const song = mode === "file" && file ? await api.upload(file) : await api.importUrl(url.trim());
+      const model = precise ? "guitab" : undefined;
+      const song = mode === "file" && file ? await api.upload(file, model) : await api.importUrl(url.trim(), model);
       navigate(`/song/${song.id}`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Не получилось начать разбор.");
@@ -209,6 +221,29 @@ export function Intake() {
           }
         }}
       />
+
+      <label
+        className="flex items-start gap-3 px-3 pt-4 text-small text-text-dim"
+        title="Модель Guitab слышит струну и лад каждой ноты гитары: партия «как в записи» пишется там, где сыграна. Лучше всего — акустика и чистая электрогитара в стандартном строе. Веса (24 МБ) скачаются один раз; они только для некоммерческого использования (CC BY-NC-SA 4.0)."
+      >
+        <input
+          type="checkbox"
+          className="mt-0.5 accent-[var(--accent)]"
+          checked={precise}
+          onChange={(e) => {
+            setPrecise(e.target.checked);
+            try {
+              localStorage.setItem(PRECISE_KEY, e.target.checked ? "1" : "0");
+            } catch {
+              // хранилище недоступно — галочка просто не запомнится
+            }
+          }}
+        />
+        <span>
+          Точная модель гитары — слышит струну и лад каждой ноты.{" "}
+          <span className="text-[12px]">Разбор гитары дольше; веса модели только для некоммерческого использования.</span>
+        </span>
+      </label>
 
       <div className="flex flex-col gap-3 px-3 pt-4 pb-2 sm:flex-row sm:items-center sm:justify-between">
         <p role="status" aria-live="polite" className={`min-h-5 text-small ${error ? "text-danger" : "text-text-dim"}`}>
