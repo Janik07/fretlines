@@ -614,6 +614,12 @@ class _Group:
     end: int
     pitches: tuple[int, ...]  # снизу вверх
     loudness: tuple[int, ...]
+    # Где каждая нота сыграна в записи — (струна, лад), если модель это слышит и на этом
+    # инструменте так взять можно; иначе None, и место на грифе выбираем сами.
+    spots: tuple[tuple[int, int] | None, ...] = ()
+
+    def spot(self, pitch: int) -> tuple[int, int] | None:
+        return self.spots[self.pitches.index(pitch)] if self.spots else None
 
 
 def original_groups(
@@ -642,6 +648,8 @@ def original_groups(
             by_step.setdefault(start, []).append(cluster)
 
     slots: dict[int, dict[int, int]] = {}  # шаг → высота → громкость
+    heard: dict[int, dict[int, tuple[int, int]]] = {}  # шаг → высота → (струна, лад) из записи
+    top = min(MAX_FRET[level], instrument.frets)
     ends: dict[int, int] = {}
     for start, struck in by_step.items():
         main = min(struck, key=lambda c: abs(c[0].start * STEPS_PER_BEAT - start))
@@ -657,6 +665,16 @@ def original_groups(
             if pitch < low:
                 continue
             slot = slots.setdefault(start, {})
+            if (
+                note.string is not None
+                and note.fret is not None
+                and note.velocity >= slot.get(pitch, 0)
+                and 1 <= note.string <= instrument.strings
+                and 0 <= note.fret - instrument.capo <= top
+                # Строй, каподастр и тональность те же, что в записи: иначе место не то.
+                and instrument.pitch_at(note.string, note.fret - instrument.capo) == pitch
+            ):
+                heard.setdefault(start, {})[pitch] = (note.string, note.fret - instrument.capo)
             slot[pitch] = max(slot.get(pitch, 0), note.velocity)
             ends[start] = max(ends.get(start, start + grid), end)
 
@@ -669,8 +687,15 @@ def original_groups(
         if level != "full" and nxt - end <= STEPS_PER_BEAT:
             end = nxt
         pitches = tuple(sorted(slots[start]))
+        spots = heard.get(start, {})
         groups.append(
-            _Group(start, max(end, start + 1), pitches, tuple(slots[start][p] for p in pitches))
+            _Group(
+                start,
+                max(end, start + 1),
+                pitches,
+                tuple(slots[start][p] for p in pitches),
+                tuple(spots.get(p) for p in pitches) if spots else (),
+            )
         )
     return groups
 
@@ -703,16 +728,25 @@ def _thin(group: _Group, voices: int) -> tuple[int, ...]:
     return tuple(sorted(keep))
 
 
-def _register_fit(
-    voicing: Voicing, heard: Sequence[tuple[int, float]], instrument: Instrument
-) -> float:
-    """Какую долю нот записи аппликатура берёт той же высотой (тон в другой октаве — за шестую)."""
+_Heard = tuple[int, float, tuple[int, int] | None]  # высота, вес и место на грифе, если известно
+
+
+def _register_fit(voicing: Voicing, heard: Sequence[_Heard], instrument: Instrument) -> float:
+    """Какую долю нот записи аппликатура берёт той же высотой (тон в другой октаве — за шестую).
+
+    Если известно, на какой струне и ладу нота сыграна, «той же» — значит там же: та же высота
+    на другой струне идёт за половину.
+    """
+    held = {(string, fret) for string, fret, _ in voicing.notes(instrument)}
     sounding = {pitch for _, _, pitch in voicing.notes(instrument)}
     classes = {pitch % 12 for pitch in sounding}
     exact = near = 0.0
-    for pitch, weight in heard:
-        if pitch in sounding:
+    for pitch, weight, spot in heard:
+        if pitch in sounding and (spot is None or spot in held):
             exact += weight
+        elif pitch in sounding:
+            exact += weight / 2
+            near += weight / 2 * 6  # вторая половина не засчитана вовсе
         elif pitch % 12 in classes:
             near += weight
     if exact + near == 0:
@@ -735,14 +769,16 @@ def recorded_harmony(
     аккордами, которые в записи идут подряд.
     """
     at = _segment_index(h.timeline)
-    heard: dict[Chord, list[tuple[int, float]]] = {}
+    heard: dict[Chord, list[_Heard]] = {}
     sounding: set[int] = set()
     for group in groups:
         segment = at(group.start)
         if segment is not None:
             sounding.add(segment)
             pairs = zip(group.pitches, group.loudness, strict=True)
-            heard.setdefault(h.chords[segment], []).extend((p, loud / 100) for p, loud in pairs)
+            heard.setdefault(h.chords[segment], []).extend(
+                (p, loud / 100, group.spot(p)) for p, loud in pairs
+            )
     pinned = h.pinned(pins or {})
     count: dict[Chord, int] = {}
     for segment in sounding:
@@ -754,7 +790,7 @@ def recorded_harmony(
         fixed = pinned_voicing(chord, instrument, level, pinned.get(chord))
         shown[chord] = neck_voicings(chord, instrument, level, MAX_FRET[level])
         options[chord] = (fixed,) if fixed else shown[chord]
-        trust = _REGISTER_W * min(1.0, sum(w for _, w in notes) / _EVIDENCE)
+        trust = _REGISTER_W * min(1.0, sum(w for _, w, _ in notes) / _EVIDENCE)
         own[chord] = [
             (v.cost + trust * (1 - _register_fit(v, notes, instrument))) * count[chord]
             for v in options[chord]
@@ -852,7 +888,8 @@ def _without_stray_highs(items: list[_Group]) -> list[_Group]:
         if keep:
             pitches_kept = tuple(group.pitches[i] for i in keep)
             loudness = tuple(group.loudness[i] for i in keep)
-            out.append(_Group(group.start, group.end, pitches_kept, loudness))
+            spots = tuple(group.spots[i] for i in keep) if group.spots else ()
+            out.append(_Group(group.start, group.end, pitches_kept, loudness, spots))
     return out
 
 
@@ -897,7 +934,10 @@ def _picked(
     out: list[tuple[int, int]] = []
     for i in sorted(range(len(group.pitches)), key=lambda i: -group.loudness[i]):
         pitch = group.pitches[i]
+        recorded = group.spot(pitch)
         spots = [(s, f) for s, f, sounding in shape if sounding == pitch and s not in used]
+        if recorded is not None and pitch % 12 in tones and recorded[0] not in used:
+            spots = [recorded]  # модель слышит, на какой струне нота: так и играем
         if not spots and pitch % 12 in tones:
             spots = [
                 (s, f)
@@ -917,6 +957,20 @@ def _picked(
             used.add(string)
             out.append((string, fret))
     return sorted(out)
+
+
+def _as_recorded(group: _Group, pitches: Sequence[int], span: int) -> Assignment | None:
+    """Места нот на грифе из записи, если они известны для всех нот и берутся одной рукой."""
+    spots = [group.spot(pitch) for pitch in pitches]
+    if not spots or any(spot is None for spot in spots):
+        return None
+    placed = sorted(spot for spot in spots if spot is not None)
+    frets = [fret for _, fret in placed if fret > 0]
+    if len({string for string, _ in placed}) < len(placed):
+        return None
+    if frets and max(frets) - min(frets) > span:
+        return None
+    return tuple(placed)
 
 
 def _stroke_strings(
@@ -1010,12 +1064,19 @@ def original_part(
             len(group.pitches) > _STRUM_NOTES
         )
         if voicing is None or (kind == "line" and not chordal):
-            events.append((time, _thin(group, _ORIGINAL_VOICES[level]), None))
+            pitches = _thin(group, _ORIGINAL_VOICES[level])
+            events.append((time, pitches, _as_recorded(group, pitches, SPAN[level])))
             strokes.append(None)
             played.append(group)
             continue
         stroke: Stroke | None = None
-        if kind == "strum" or len(group.pitches) >= _STRUM_NOTES:
+        # На «полностью» удар, у которого модель услышала каждую струну, играем буквально, как
+        # в записи. На простых уровнях остаётся аккорд целиком: его проще читать и играть.
+        recorded = _as_recorded(group, group.pitches, SPAN[level]) if level == "full" else None
+        if recorded is not None and len(group.pitches) >= _STRUM_NOTES:
+            stroke = "down" if group.start % (2 * GRID[level]) == 0 else "up"
+            chosen = recorded
+        elif kind == "strum" or len(group.pitches) >= _STRUM_NOTES:
             # Рука ходит вверх-вниз по сетке уровня: вниз — на долю (или восьмую), вверх — между.
             stroke = "down" if group.start % (2 * GRID[level]) == 0 else "up"
             chosen = _stroke_strings(shape, snapped, stroke)

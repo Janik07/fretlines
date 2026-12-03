@@ -28,6 +28,10 @@ class Note:
     duration: float
     pitch: int
     velocity: int = 96
+    # Где нота сыграна в записи, если модель это слышит: струна (1 — тонкая) и лад в
+    # стандартном строе без каподастра. None — известна только высота.
+    string: int | None = None
+    fret: int | None = None
 
     @property
     def end(self) -> float:
@@ -113,20 +117,27 @@ class Transcription:
 
 
 def _note_dict(note: Note) -> dict[str, float | int]:
-    return {
+    out: dict[str, float | int] = {
         "start": round(note.start, 4),
         "duration": round(note.duration, 4),
         "pitch": note.pitch,
         "velocity": note.velocity,
     }
+    if note.string is not None and note.fret is not None:
+        out["string"] = note.string
+        out["fret"] = note.fret
+    return out
 
 
 def _note_from(data: dict[str, Any]) -> Note:
+    placed = "string" in data and "fret" in data
     return Note(
         float(data["start"]),
         float(data["duration"]),
         int(data["pitch"]),
         int(data.get("velocity", 96)),
+        int(data["string"]) if placed else None,
+        int(data["fret"]) if placed else None,
     )
 
 
