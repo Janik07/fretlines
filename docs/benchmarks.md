@@ -127,16 +127,20 @@ can only be measured fairly on player 05: 60 recordings, 8,715 notes, from sound
 |---|---|---|
 | Solo, level `full` | 89.8 % / 14.6 % / 58.8 % | 93.1 % / 9.2 % / 95.8 % |
 | Solo, level `medium` | 88.1 % / 14.7 % / 59.8 % | 90.9 % / 10.0 % / 94.6 % |
-| Accompaniment, level `full` | 75.3 % / 50.6 % / 60.6 % | 90.5 % / 21.1 % / 97.3 % |
-| Accompaniment, level `medium` | 63.6 % / 48.9 % / 54.6 % | 67.8 % / 39.1 % / 85.2 % |
+| Accompaniment, level `full` | 74.6 % / 50.8 % / 61.1 % | 87.1 % / 23.1 % / 95.7 % |
+| Accompaniment, level `medium` | 63.6 % / 48.9 % / 54.6 % | 67.5 % / 38.7 % / 79.4 % |
 
 What the "as recorded" part does with the string and fret:
 
 - Melody bars and picked bars are written where they were played, when the notes of a beat can
-  be held by one hand (at most four frets apart). Otherwise Fretlines places them itself.
+  be held by one hand. That is the same check as for chord shapes: different strings, a span of
+  at most four frets and, from three notes up, four fingers, a barre only with the index finger
+  and no open strings high up the neck. Otherwise Fretlines places the notes itself. With these
+  checks no beat of the part fails the hand model, with either model.
 - Chord shapes are chosen to match the strings that were heard, not only the pitches.
 - On `full`, a stroke whose every string was heard is played literally. On `medium` and `easy`
   the whole chord shape is strummed, which is why accompaniment gains less there.
+- A chord shape picked by hand wins over the recording: its bars follow the picked shape.
 - A string and fret is used only when it gives the same note on the player's instrument, so
   another tuning, a capo or a transposed key fall back to the usual layout note by note.
 

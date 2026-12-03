@@ -108,7 +108,7 @@ On the GuitarSet player the model never saw (60 recordings, level `full`, from s
 | | Basic Pitch | Guitab |
 |---|---|---|
 | Solo: notes that reach the tab / extra notes / same string and fret | 90 % / 15 % / 59 % | 93 % / 9 % / 96 % |
-| Accompaniment: the same | 75 % / 51 % / 61 % | 91 % / 21 % / 97 % |
+| Accompaniment: the same | 75 % / 51 % / 61 % | 87 % / 23 % / 96 % |
 
 What to know before turning it on:
 

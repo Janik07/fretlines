@@ -13,6 +13,7 @@ dependencies = [
     "librosa>=0.11",
     "numpy>=1.26",
     "onnxruntime>=1.20",  # Basic Pitch: ноты гитары и гармония
+    "safetensors>=0.4",  # веса необязательной модели Guitab (струна и лад нот гитары)
     "scipy>=1.13",
     "soundfile>=0.13",
     "torch>=2.11,<2.12",  # torchaudio выпускается в паре с torch той же версии

@@ -35,6 +35,7 @@ from arranger.voicings import (
     assign_voicings,
     change_weight,
     choose_voicings,
+    holdable,
     neck_voicings,
     pinned_voicing,
     playable_voicings,
@@ -740,18 +741,18 @@ def _register_fit(voicing: Voicing, heard: Sequence[_Heard], instrument: Instrum
     held = {(string, fret) for string, fret, _ in voicing.notes(instrument)}
     sounding = {pitch for _, _, pitch in voicing.notes(instrument)}
     classes = {pitch % 12 for pitch in sounding}
-    exact = near = 0.0
+    exact = elsewhere = near = 0.0
     for pitch, weight, spot in heard:
         if pitch in sounding and (spot is None or spot in held):
             exact += weight
         elif pitch in sounding:
-            exact += weight / 2
-            near += weight / 2 * 6  # вторая половина не засчитана вовсе
+            elsewhere += weight
         elif pitch % 12 in classes:
             near += weight
-    if exact + near == 0:
+    total = exact + elsewhere + near
+    if total == 0:
         return 1.0
-    return (exact + near / 6) / (exact + near)
+    return (exact + elsewhere / 2 + near / 6) / total
 
 
 def recorded_harmony(
@@ -915,8 +916,30 @@ def _snap(group: _Group, shape: Sequence[tuple[int, int, int]]) -> list[tuple[in
     return sorted(out)
 
 
+def _holdable(spots: Sequence[tuple[int, int]], instrument: Instrument, span: int) -> bool:
+    """Берётся ли созвучие одной рукой: разные струны, растяжка в пределах span, а от трёх нот —
+    ещё и строгая модель руки (четыре пальца, баррэ только указательным, без открытых струн
+    высоко на грифе), та же, что у аппликатур аккордов."""
+    strings = [string for string, _ in spots]
+    if len(set(strings)) < len(strings):
+        return False
+    fretted = [fret for _, fret in spots if fret > 0]
+    if fretted and max(fretted) - min(fretted) >= span:
+        return False
+    if len(spots) < 3:
+        return True
+    frets: list[int | None] = [None] * instrument.strings
+    for string, fret in spots:
+        frets[string - 1] = fret
+    return holdable(tuple(frets))
+
+
 def _picked(
-    group: _Group, shape: Sequence[tuple[int, int, int]], instrument: Instrument, span: int
+    group: _Group,
+    shape: Sequence[tuple[int, int, int]],
+    instrument: Instrument,
+    span: int,
+    recorded_spots: bool = True,
 ) -> list[tuple[int, int]]:
     """Ноты перебора → струны: та же высота в аппликатуре, иначе та же высота под рукой.
 
@@ -934,10 +957,12 @@ def _picked(
     out: list[tuple[int, int]] = []
     for i in sorted(range(len(group.pitches)), key=lambda i: -group.loudness[i]):
         pitch = group.pitches[i]
-        recorded = group.spot(pitch)
+        recorded = group.spot(pitch) if recorded_spots else None
         spots = [(s, f) for s, f, sounding in shape if sounding == pitch and s not in used]
         if recorded is not None and pitch % 12 in tones and recorded[0] not in used:
-            spots = [recorded]  # модель слышит, на какой струне нота: так и играем
+            # Модель слышит, на какой струне нота: так и играем. Ноты перебора идут по очереди,
+            # поэтому от аппликатуры она может быть далеко; вместе взятые ноты проверим ниже.
+            spots = [recorded]
         if not spots and pitch % 12 in tones:
             spots = [
                 (s, f)
@@ -956,21 +981,20 @@ def _picked(
             )
             used.add(string)
             out.append((string, fret))
+    if recorded_spots and group.spots and not _holdable(out, instrument, span):
+        return _picked(group, shape, instrument, span, recorded_spots=False)
     return sorted(out)
 
 
-def _as_recorded(group: _Group, pitches: Sequence[int], span: int) -> Assignment | None:
+def _as_recorded(
+    group: _Group, pitches: Sequence[int], instrument: Instrument, span: int
+) -> Assignment | None:
     """Места нот на грифе из записи, если они известны для всех нот и берутся одной рукой."""
     spots = [group.spot(pitch) for pitch in pitches]
     if not spots or any(spot is None for spot in spots):
         return None
     placed = sorted(spot for spot in spots if spot is not None)
-    frets = [fret for _, fret in placed if fret > 0]
-    if len({string for string, _ in placed}) < len(placed):
-        return None
-    if frets and max(frets) - min(frets) > span:
-        return None
-    return tuple(placed)
+    return tuple(placed) if _holdable(placed, instrument, span) else None
 
 
 def _stroke_strings(
@@ -1051,6 +1075,8 @@ def original_part(
     events: list[tuple[float, tuple[int, ...], Assignment | None]] = []
     strokes: list[Stroke | None] = []
     played: list[_Group] = []
+    span = SPAN[level]
+    chosen_by_hand = set(h.pinned(pins or {}))
     for group in groups:
         segment = at(group.start)
         voicing = h.voicings[segment] if segment is not None else None
@@ -1065,14 +1091,17 @@ def original_part(
         )
         if voicing is None or (kind == "line" and not chordal):
             pitches = _thin(group, _ORIGINAL_VOICES[level])
-            events.append((time, pitches, _as_recorded(group, pitches, SPAN[level])))
+            events.append((time, pitches, _as_recorded(group, pitches, instrument, span)))
             strokes.append(None)
             played.append(group)
             continue
         stroke: Stroke | None = None
         # На «полностью» удар, у которого модель услышала каждую струну, играем буквально, как
         # в записи. На простых уровнях остаётся аккорд целиком: его проще читать и играть.
-        recorded = _as_recorded(group, group.pitches, SPAN[level]) if level == "full" else None
+        # Аппликатуру, выбранную вручную, запись не перебивает: там играем по ней.
+        own = h.chords[segment] not in chosen_by_hand if segment is not None else True
+        literal = level == "full" and own
+        recorded = _as_recorded(group, group.pitches, instrument, span) if literal else None
         if recorded is not None and len(group.pitches) >= _STRUM_NOTES:
             stroke = "down" if group.start % (2 * GRID[level]) == 0 else "up"
             chosen = recorded
@@ -1080,7 +1109,7 @@ def original_part(
             # Рука ходит вверх-вниз по сетке уровня: вниз — на долю (или восьмую), вверх — между.
             stroke = "down" if group.start % (2 * GRID[level]) == 0 else "up"
             chosen = _stroke_strings(shape, snapped, stroke)
-        elif snapped := _picked(group, shape, instrument, SPAN[level]) or snapped:
+        elif snapped := _picked(group, shape, instrument, span, own) or snapped:
             # Верхние струны и бас перебора — сколько нот разом позволяет уровень.
             voices = _ORIGINAL_VOICES[level]
             if len(snapped) <= voices:
@@ -1104,6 +1133,7 @@ def original_part(
         max_fret=MAX_FRET[level],
         fret_weight=weight,
         home=home,
+        accept=lambda option: _holdable(option, instrument, span),
     )
     beats: list[TabBeat] = []
     last_segment: int | None = None

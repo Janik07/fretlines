@@ -443,6 +443,11 @@ def neck_voicings(
 # ─── Смены аккордов ────────────────────────────────────────────────────────
 
 
+def holdable(frets: Frets) -> bool:
+    """Можно ли взять эти лады одной рукой — по той же строгой модели, что и у аккордов."""
+    return _hand(frets) is not None
+
+
 def _hand_fret(voicing: Voicing) -> int:
     """Где стоит указательный палец; открытые аккорды берутся в первой позиции."""
     return max(1, voicing.position)

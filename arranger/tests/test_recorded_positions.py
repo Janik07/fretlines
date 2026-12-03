@@ -92,3 +92,24 @@ def test_full_level_plays_the_stroke_as_heard_and_medium_the_whole_shape(
     # Аккорд целиком, но там же, где его держит гитарист: услышанные струны на своих ладах.
     assert all(set(literal) <= set(beat) for beat in whole if len(beat) >= 5)
     assert any(len(beat) >= 5 for beat in whole)
+
+
+def test_shape_chosen_by_hand_is_played_instead_of_the_recorded_strokes(
+    song: Transcription,
+) -> None:
+    # Бой по C слышен на восьмом ладу, но игрок сам выбрал открытый C: табы идут по его выбору.
+    stroke = ((4, 10), (3, 9), (2, 8), (1, 8))
+    notes = [_placed(i * 0.5 + k * 0.01, s, f) for i in range(8) for k, (s, f) in enumerate(stroke)]
+    open_c = (0, 1, 0, 2, 3, None)
+    for level in ("full", "medium"):
+        played = _tab(song, notes, level, voicings=(("C", open_c),))
+        assert all(fret <= 3 for beat in played for fret, _ in beat), level
+
+
+def test_recorded_stroke_that_no_hand_can_hold_falls_back_to_the_shape(song: Transcription) -> None:
+    # Модель «услышала» открытую струну вместе с десятым ладом: так аккорд не берут.
+    stroke = ((5, 0), (4, 10), (3, 9), (2, 8))
+    notes = [_placed(i * 0.5 + k * 0.01, s, f) for i in range(8) for k, (s, f) in enumerate(stroke)]
+    for beat in _tab(song, notes, "full"):
+        frets = [fret for fret, _ in beat]
+        assert not (0 in frets and max(frets) > 4)

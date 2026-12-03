@@ -184,11 +184,14 @@ def finger_events(
     max_fret: int | None = None,
     fret_weight: float = 0.04,
     home: int = 0,
+    accept: Callable[[Assignment], bool] | None = None,
 ) -> list[Assignment | None]:
     """Раскладка последовательности созвучий: (время в долях, высоты, готовая аппликатура).
 
     home — лад, к которому тянется рука на свободных нотах: 0 — к порожку (так проще),
     7 — в середину грифа, где гитаристы играют риффы и соло.
+    accept — дополнительная проверка варианта (например, что созвучие берётся рукой). Если её
+    не проходит ни один способ взять созвучие целиком, остаются его крайние ноты.
 
     Готовая аппликатура (аккорд из библиотеки) не меняется — по ней только двигается рука.
     Если созвучие не взять ни одним способом, вместо него None: его отбросит вызывающий.
@@ -200,6 +203,12 @@ def finger_events(
             choices.append([fixed])
             continue
         options = chord_options(pitches, instrument, span, top)
+        if accept is not None:
+            allowed = [o for o in options if accept(o)]
+            if not allowed and len(pitches) > 2:
+                outer = (min(pitches), max(pitches))
+                allowed = [o for o in chord_options(outer, instrument, span, top) if accept(o)]
+            options = allowed
         options.sort(key=lambda o: _option_cost(o, fret_weight, home))
         choices.append(options[:_BEAM])
 
