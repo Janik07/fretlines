@@ -137,6 +137,7 @@ def run_analysis(
     artist: str | None = None,
     lyrics: LyricsOptions | None = None,
     separation: Literal["standard", "max"] = "standard",
+    guitar_model: Literal["basic-pitch", "guitab"] = "basic-pitch",
 ) -> dict[str, Any]:
     configure_models(models_dir)
     lyrics = lyrics or LyricsOptions(mode="off")
@@ -220,9 +221,24 @@ def run_analysis(
     report("guitar", 0.0)
     source = guitar.pick_source(stems)
     guitar_notes: tuple[Any, ...] = ()
-    if source is not None:
+    heard_by = ""
+    guitar_warning = ""
+    if source is not None and source[0] == "guitar" and guitar_model == "guitab":
+        # Модель, которая слышит струну и лад: только для гитарной дорожки (клавишам она ни к чему).
+        try:
+            from fretlines_worker import tabmodel
+
+            guitar_notes = guitar.transcribe_placed(source[1], grid, models_root())
+            heard_by = tabmodel.NAME
+        except Exception:
+            log.exception("Guitab не сработал — ноты гитары распознаёт Basic Pitch")
+            guitar_warning = (
+                "Точная модель гитары не сработала — ноты распознаны обычной, без струн и ладов."
+            )
+    if source is not None and not heard_by:
         try:
             guitar_notes = guitar.transcribe(source[1], grid)
+            heard_by = "basic-pitch"
         except Exception:
             log.exception("ноты гитары не распознались")
     # Какая гитара в записи (акустика, чистая, перегруз) и какой пресет электро к ней ближе —
@@ -309,6 +325,8 @@ def run_analysis(
         report("save", (i + 1) / len(names))
 
     warnings: list[str] = []
+    if guitar_warning:
+        warnings.append(guitar_warning)
     if len(melody) < 8:
         warnings.append(
             "Не удалось выделить вокал — мелодия почти пустая. Попробуй файл лучшего качества."
@@ -330,6 +348,7 @@ def run_analysis(
         "transcription": transcription.to_dict(),
         "stems": names,
         "device": used,
+        "guitar_model": heard_by if guitar_notes else "",
         "separation": {
             "quality": "max" if len(separated_by) > 1 else "standard",
             "models": separated_by,

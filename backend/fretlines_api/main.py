@@ -52,6 +52,7 @@ def create_app(settings: Settings | None = None, *, run_jobs: bool = True) -> Fa
             app_settings.device,
             (app_settings.lyrics, app_settings.lyrics_model),
             app_settings.separation,
+            app_settings.guitar_model,
         )
         if run_jobs:
             runner.start()

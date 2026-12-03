@@ -112,6 +112,40 @@ strings that were heard (on a separated stem the model misses strings), and Guit
 often use other voicings than ours. The levels below `full` use an eighth-note grid. A different string for the same note is not an error in
 itself; the figure shows how close the default is to what players choose.
 
+### With a model that hears the string and fret
+
+```bash
+python scripts/guitarset_tab_bench.py --audio 1 --player 05 --model guitab
+```
+
+`FRETLINES_GUITAR_MODEL=guitab` replaces Basic Pitch on the guitar stem with
+[Guitab](https://github.com/DanieleMorotti/guitab) (variant E25), which outputs the string and
+fret of every note. Guitab was trained on GuitarSet players 00-03 and tuned on player 04, so it
+can only be measured fairly on player 05: 60 recordings, 8,715 notes, from sound to tab.
+
+| Kept / extra / same position | Basic Pitch | Guitab |
+|---|---|---|
+| Solo, level `full` | 89.8 % / 14.6 % / 58.8 % | 93.1 % / 9.2 % / 95.8 % |
+| Solo, level `medium` | 88.1 % / 14.7 % / 59.8 % | 90.9 % / 10.0 % / 94.6 % |
+| Accompaniment, level `full` | 75.3 % / 50.6 % / 60.6 % | 90.5 % / 21.1 % / 97.3 % |
+| Accompaniment, level `medium` | 63.6 % / 48.9 % / 54.6 % | 67.8 % / 39.1 % / 85.2 % |
+
+What the "as recorded" part does with the string and fret:
+
+- Melody bars and picked bars are written where they were played, when the notes of a beat can
+  be held by one hand (at most four frets apart). Otherwise Fretlines places them itself.
+- Chord shapes are chosen to match the strings that were heard, not only the pitches.
+- On `full`, a stroke whose every string was heard is played literally. On `medium` and `easy`
+  the whole chord shape is strummed, which is why accompaniment gains less there.
+- A string and fret is used only when it gives the same note on the player's instrument, so
+  another tuning, a capo or a transposed key fall back to the usual layout note by note.
+
+How to read these numbers: this is the model's home ground. Player 05 is new to it, but the
+guitar, the pickup and the room are the ones it was trained on. Its author reports a pitch F1
+of about 0.85 and a string-and-fret F1 of 0.65-0.72 on clean electric guitar (EGDB) and did not
+test heavy distortion. Guitar stems separated from full songs were not measured here. The
+weights are CC BY-NC-SA 4.0 (non-commercial) and are not part of this repository.
+
 ## Chords: do we name them right?
 
 ```bash

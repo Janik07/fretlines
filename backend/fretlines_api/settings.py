@@ -27,6 +27,11 @@ class Settings(BaseSettings):
     # Разделение на дорожки: max — сначала вокал сильной моделью (MDX-Net, на видеокарте —
     # BS-RoFormer), потом Demucs по инструменталу; standard — один Demucs, примерно вдвое быстрее.
     separation: Literal["standard", "max"] = "max"
+    # Ноты гитары для партии «как в записи»: basic-pitch — только высоты, место на грифе
+    # выбираем сами; guitab — модель, которая слышит струну и лад (точнее, но в 5 раз медленнее;
+    # веса 24 МБ скачиваются при первом разборе и распространяются под CC BY-NC-SA 4.0 —
+    # только для некоммерческого использования).
+    guitar_model: Literal["basic-pitch", "guitab"] = "basic-pitch"
 
     @property
     def sqlalchemy_url(self) -> str:

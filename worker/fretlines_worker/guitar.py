@@ -5,6 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Sequence
 from itertools import pairwise
+from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
@@ -104,6 +105,42 @@ def transcribe(mono: NDArray[np.float32], grid: BeatGrid) -> tuple[Note, ...]:
             continue
         velocity = int(np.clip(40 + 87 * event.amplitude, 1, 127))
         notes.append(Note(round(float(a), 4), round(float(b - a), 4), event.pitch, velocity))
+    return tuple(notes)
+
+
+def transcribe_placed(
+    mono: NDArray[np.float32], grid: BeatGrid, models_dir: Path
+) -> tuple[Note, ...]:
+    """Ноты дорожки со струной и ладом (модель Guitab, см. tabmodel) — в долях сетки.
+
+    Чистку по громкости не делаем: её пороги подобраны под уверенность Basic Pitch, а у этой
+    модели свои, подобранные автором.
+    """
+    import librosa
+
+    from fretlines_worker import tabmodel
+
+    audio = librosa.resample(mono, orig_sr=SAMPLE_RATE, target_sr=tabmodel.SR).astype(np.float32)
+    events = tabmodel.listen(audio, models_dir)
+    if not events:
+        return ()
+    starts = grid.to_beats([e.start for e in events])
+    ends = grid.to_beats([e.end for e in events])
+    notes = []
+    for event, a, b in zip(events, starts, ends, strict=True):
+        if a < 0 or b <= a:
+            continue
+        velocity = int(np.clip(40 + 87 * event.score, 1, 127))
+        notes.append(
+            Note(
+                round(float(a), 4),
+                round(float(b - a), 4),
+                event.pitch,
+                velocity,
+                event.string,
+                event.fret,
+            )
+        )
     return tuple(notes)
 
 

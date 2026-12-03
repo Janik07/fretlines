@@ -31,6 +31,7 @@ class JobRunner:
         device: str,
         lyrics: tuple[str, str] = ("off", "small"),
         separation: str = "standard",
+        guitar_model: str = "basic-pitch",
     ) -> None:
         self._engine = engine
         self._storage_dir = storage_dir
@@ -38,6 +39,7 @@ class JobRunner:
         self._device = device
         self._lyrics = lyrics  # (режим, модель Whisper) — см. Settings.lyrics
         self._separation = separation  # качество дорожек — см. Settings.separation
+        self._guitar_model = guitar_model  # чем слушать гитару — см. Settings.guitar_model
         self._queue: queue.Queue[str | None] = queue.Queue()
         self._lock = threading.Lock()
         self._current: tuple[str, BaseProcess] | None = None
@@ -100,6 +102,7 @@ class JobRunner:
                     self._device,
                     self._lyrics,
                     self._separation,
+                    self._guitar_model,
                 ),
                 name=f"fretlines-analysis-{song_id[:8]}",
                 daemon=True,
@@ -172,6 +175,7 @@ def run_job(
     device: str,
     lyrics: tuple[str, str] = ("off", "small"),
     separation: str = "standard",
+    guitar_model: str = "basic-pitch",
 ) -> None:
     """Выполняется в отдельном процессе (spawn): разбор одной песни от и до."""
     logging.basicConfig(
@@ -217,6 +221,7 @@ def run_job(
             artist=artist,
             lyrics=options,
             separation="max" if separation == "max" else "standard",
+            guitar_model="guitab" if guitar_model == "guitab" else "basic-pitch",
         )
     except AnalysisError as error:
         _finish(engine, song_id, "failed", error.code, error.message)

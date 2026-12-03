@@ -14,6 +14,11 @@
 Запуск:
     python scripts/guitarset_tab_bench.py --level full
     python scripts/guitarset_tab_bench.py --level full --audio 5   # каждая пятая запись
+
+Ключ --model guitab включает модель, которая слышит струну и лад (FRETLINES_GUITAR_MODEL=guitab).
+Она обучена на записях игроков 00–03 этого же набора, поэтому мерить её честно можно только на
+игроке 05 (--player 05), которого она не видела:
+    python scripts/guitarset_tab_bench.py --audio 1 --player 05 --model guitab
 """
 
 from __future__ import annotations
@@ -68,7 +73,9 @@ def load(path: Path) -> tuple[Transcription, list[TabNote], float, float]:
     return tx, truth, beat, offset
 
 
-def heard(path: Path, tx: Transcription, beat: float, offset: float) -> Transcription:
+def heard(
+    path: Path, tx: Transcription, beat: float, offset: float, model: str = "basic-pitch"
+) -> Transcription:
     """Тот же вход, но ноты гитары распознаны из микрофонной записи (как в разборе песни)."""
     import librosa
     import numpy as np
@@ -77,6 +84,24 @@ def heard(path: Path, tx: Transcription, beat: float, offset: float) -> Transcri
     from fretlines_worker.notes import SR
 
     wav = ANNOTATIONS.parent / "audio_mono-mic" / f"{path.stem}_mic.wav"
+    if model == "guitab":
+        from fretlines_worker import tabmodel
+
+        audio, _ = librosa.load(wav, sr=tabmodel.SR, mono=True)
+        models = ANNOTATIONS.parent.parent.parent / ".models"
+        placed = tuple(
+            Note(
+                (n.start - offset) / beat,
+                max(0.05, (n.end - n.start) / beat),
+                n.pitch,
+                int(40 + 87 * min(1.0, n.score)),
+                n.string,
+                n.fret,
+            )
+            for n in tabmodel.listen(audio.astype(np.float32), models)
+            if n.start >= offset
+        )
+        return replace(tx, guitar=placed)
     audio, _ = librosa.load(wav, sr=SR, mono=True)
     notes = tuple(
         Note(
@@ -114,6 +139,8 @@ def main() -> None:
     parser.add_argument("--level", default="full", choices=["easy", "medium", "full"])
     parser.add_argument("--json", type=Path)
     parser.add_argument("--audio", type=int, default=0, metavar="N")
+    parser.add_argument("--model", default="basic-pitch", choices=["basic-pitch", "guitab"])
+    parser.add_argument("--player", default="", help="только записи этого игрока, например 05")
     args = parser.parse_args()
     if not any(ANNOTATIONS.glob("*.jams")):
         raise SystemExit(f"Нет разметки GuitarSet в {ANNOTATIONS}")
@@ -123,11 +150,11 @@ def main() -> None:
     report = {}
     for kind, title in (("solo", "Соло"), ("comp", "Аккомпанемент")):
         notes = hits = same = ours = 0
-        paths = sorted(ANNOTATIONS.glob(f"*_{kind}.jams"))
+        paths = sorted(ANNOTATIONS.glob(f"{args.player or '*'}_*_{kind}.jams"))
         for path in paths[:: args.audio] if args.audio else paths:
             tx, truth, beat, offset = load(path)
             if args.audio:
-                tx = heard(path, tx, beat, offset)
+                tx = heard(path, tx, beat, offset, args.model)
             part = arrange(tx, [player]).parts[0]
             found = sorted(
                 (offset + b.start / STEPS_PER_BEAT * beat, n.pitch, n.string, n.fret)

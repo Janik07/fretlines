@@ -94,6 +94,35 @@ Note recognition on the same dataset (360 clean solo-guitar recordings): F1 0.79
 
 How the numbers are measured and how to read them: [docs/benchmarks.md](docs/benchmarks.md).
 
+## Optional: a model that hears the string and fret
+
+By default the guitar notes come from Basic Pitch, which hears pitches only, and Fretlines
+decides where on the neck to play them. With `FRETLINES_GUITAR_MODEL=guitab` in `.env` the
+guitar stem goes to [Guitab](https://github.com/DanieleMorotti/guitab), a model that outputs
+the string and fret of every note. The "as recorded" part then writes riffs, picking and (on
+the `full` level) strokes where they were played, and picks chord shapes that match the strings
+it heard.
+
+On the GuitarSet player the model never saw (60 recordings, level `full`, from sound to tab):
+
+| | Basic Pitch | Guitab |
+|---|---|---|
+| Solo: notes that reach the tab / extra notes / same string and fret | 90 % / 15 % / 59 % | 93 % / 9 % / 96 % |
+| Accompaniment: the same | 75 % / 51 % / 61 % | 91 % / 21 % / 97 % |
+
+What to know before turning it on:
+
+- The weights (24 MB) are downloaded on the first analysis and are licensed CC BY-NC-SA 4.0:
+  **non-commercial use only**.
+- GuitarSet is the model's home ground: the same guitar and room were in its training data. Its
+  author reports about 0.85 for pitches and 0.65-0.72 for string and fret on clean electric
+  guitar, and it was not tested on heavy distortion. It has not been measured here on guitar
+  stems separated from full songs.
+- Standard tuning only, frets 0-19. With another tuning, a capo or a transposed key the string
+  and fret are used where they still give the same note, and Fretlines places the rest itself.
+- The guitar step takes about five times longer on a CPU (still several times faster than the
+  song plays). Songs analysed before need "Update analysis" to get the new notes.
+
 ## Getting started
 
 ### Windows
@@ -172,6 +201,7 @@ Settings live in a `.env` file or environment variables; see [.env.example](.env
 | `FRETLINES_SEPARATION` | `max` | `standard` separates with Demucs alone, about twice as fast |
 | `FRETLINES_LYRICS` | `online` | `local` recognises lyrics only, without the network; `off` disables lyrics |
 | `FRETLINES_LYRICS_MODEL` | `small` | Whisper model: `medium` or `large-v3` are more accurate but slower |
+| `FRETLINES_GUITAR_MODEL` | `basic-pitch` | `guitab` hears the string and fret of every guitar note (see below; non-commercial weights) |
 
 ## Privacy and rights
 
@@ -189,5 +219,8 @@ Third-party components keep their own licenses. The MuseScore General sound bank
 (S. Christian Collins, based on FluidR3Mono and FluidR3 © Frank Wen). Basic Pitch is
 Apache-2.0 (Spotify). Whisper is MIT (OpenAI), and so is faster-whisper. audio-separator is MIT;
 the MDX-Net and RoFormer models come from the Ultimate Vocal Remover project (Anjok07, aufr33,
-ViperX). PANNs code is MIT and its weights are CC BY 4.0 (Kong et al., 2020). Song lyrics
+ViperX). PANNs code is MIT and its weights are CC BY 4.0 (Kong et al., 2020). The optional Guitab
+model (Daniele Morotti): its code is MIT and is included in `worker/fretlines_worker/tabmodel.py`;
+its weights are **CC BY-NC-SA 4.0**, for personal and research use only, are not part of this
+repository and are downloaded only when you turn the model on. Song lyrics
 belong to their authors.
