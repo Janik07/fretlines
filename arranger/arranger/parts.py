@@ -994,7 +994,16 @@ def _as_recorded(
     if not spots or any(spot is None for spot in spots):
         return None
     placed = sorted(spot for spot in spots if spot is not None)
-    return tuple(placed) if _holdable(placed, instrument, span) else None
+    if _holdable(placed, instrument, span):
+        return tuple(placed)
+    # Одна нота не под рукой (чаще всего её модель услышала не на той струне): остальной удар
+    # играем как в записи, а не заменяем аккордом целиком. Пробуем убрать сначала самую тихую.
+    if len(pitches) > _STRUM_NOTES:
+        for gone in sorted(pitches, key=lambda p: group.loudness[group.pitches.index(p)]):
+            rest = sorted(s for p, s in zip(pitches, spots, strict=True) if p != gone and s)
+            if _holdable(rest, instrument, span):
+                return tuple(rest)
+    return None
 
 
 def _stroke_strings(

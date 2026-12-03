@@ -127,7 +127,7 @@ can only be measured fairly on player 05: 60 recordings, 8,715 notes, from sound
 |---|---|---|
 | Solo, level `full` | 89.8 % / 14.6 % / 58.8 % | 93.1 % / 9.2 % / 95.8 % |
 | Solo, level `medium` | 88.1 % / 14.7 % / 59.8 % | 90.9 % / 10.0 % / 94.6 % |
-| Accompaniment, level `full` | 74.6 % / 50.8 % / 61.1 % | 87.1 % / 23.1 % / 95.7 % |
+| Accompaniment, level `full` | 74.6 % / 50.8 % / 61.1 % | 89.8 % / 19.6 % / 97.6 % |
 | Accompaniment, level `medium` | 63.6 % / 48.9 % / 54.6 % | 67.5 % / 38.7 % / 79.4 % |
 
 What the "as recorded" part does with the string and fret:
@@ -140,6 +140,8 @@ What the "as recorded" part does with the string and fret:
 - Chord shapes are chosen to match the strings that were heard, not only the pitches.
 - On `full`, a stroke whose every string was heard is played literally. On `medium` and `easy`
   the whole chord shape is strummed, which is why accompaniment gains less there.
+- When one string of a heard stroke does not fit under the hand, that string is left out and
+  the rest of the stroke is still played as recorded, instead of the whole chord shape.
 - A chord shape picked by hand wins over the recording: its bars follow the picked shape.
 - A string and fret is used only when it gives the same note on the player's instrument, so
   another tuning, a capo or a transposed key fall back to the usual layout note by note.

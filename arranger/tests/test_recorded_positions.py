@@ -113,3 +113,12 @@ def test_recorded_stroke_that_no_hand_can_hold_falls_back_to_the_shape(song: Tra
     for beat in _tab(song, notes, "full"):
         frets = [fret for fret, _ in beat]
         assert not (0 in frets and max(frets) > 4)
+
+
+def test_one_stray_string_does_not_cost_the_whole_recorded_stroke(song: Transcription) -> None:
+    # В ударе по C на восьмом ладу модель «услышала» ещё и открытую пятую струну (тише прочих).
+    stroke = ((4, 10), (3, 9), (2, 8), (1, 8))
+    notes = [_placed(i * 0.5 + k * 0.01, s, f) for i in range(8) for k, (s, f) in enumerate(stroke)]
+    notes += [Note(i * 0.5 + 0.02, 0.45, 45, 50, 5, 0) for i in range(8)]
+    literal = sorted((fret, string) for string, fret in stroke)
+    assert _tab(song, notes, "full") == [literal] * 8
