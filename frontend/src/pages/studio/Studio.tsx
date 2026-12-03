@@ -11,6 +11,7 @@ import {
   type Arrangement,
   type ChartChord,
   type ChordFix,
+  type GuitarModel,
   type Lyrics,
   type Song,
   type SoundSource,
@@ -257,10 +258,12 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
     if (kind === "tex" && arrangement) download(new Blob([arrangement.alphatex], { type: "text/plain" }), `${name}.atex`);
   }
 
-  function reanalyze() {
+  function reanalyze(model?: GuitarModel) {
     setReanalyzing(true);
+    // Без явного выбора гитару слушает та же модель, что и в прошлый раз.
+    const same = analysis?.guitar_model?.startsWith("guitab") ? "guitab" : undefined;
     api
-      .retry(song.id)
+      .retry(song.id, model ?? same)
       .then(onRefresh)
       .catch(() => {
         setReanalyzing(false);
@@ -373,7 +376,7 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
                 Этот разбор сделан старой версией. Обнови его — появятся звук записи в такт табам, партия
                 «как в записи», текст песни и точнее аккорды.
               </span>
-              <button type="button" className="btn btn-primary h-9 px-4 text-small" disabled={reanalyzing} onClick={reanalyze}>
+              <button type="button" className="btn btn-primary h-9 px-4 text-small" disabled={reanalyzing} onClick={() => { reanalyze(); }}>
                 <Icon name="retry" size={15} /> {reanalyzing ? "Запускаю…" : "Обновить разбор"}
               </button>
             </div>

@@ -147,8 +147,23 @@ What the "as recorded" part does with the string and fret:
 How to read these numbers: this is the model's home ground. Player 05 is new to it, but the
 guitar, the pickup and the room are the ones it was trained on. Its author reports a pitch F1
 of about 0.85 and a string-and-fret F1 of 0.65-0.72 on clean electric guitar (EGDB) and did not
-test heavy distortion. Guitar stems separated from full songs were not measured here. The
-weights are CC BY-NC-SA 4.0 (non-commercial) and are not part of this repository.
+test heavy distortion. The weights are CC BY-NC-SA 4.0 (non-commercial) and are not part of
+this repository.
+
+Does separation hurt? `scripts/guitarset_stem_bench.py` mixes a player-05 recording with the
+drums, bass, keys and "other" stems of an analysed song, separates the mix with the same Demucs
+model as the analysis and reads the notes from the guitar stem (12 recordings, the demo song's
+stems, onsets within 50 ms):
+
+| F1 | Clean recording | Guitar stem separated from the mix |
+|---|---|---|
+| Basic Pitch, pitch | 0.792 | 0.790 |
+| Guitab, pitch | 0.905 | 0.904 |
+| Guitab, string and fret | 0.880 | 0.882 |
+
+Neither model loses anything. The backing here is the synthetic demo song and the guitar is the
+only guitar in the mix; a real song with several guitars, reverb and vocals bleeding into the
+stem is harder, and that was not measured.
 
 ## Chords: do we name them right?
 

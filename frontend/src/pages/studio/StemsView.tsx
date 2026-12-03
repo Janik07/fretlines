@@ -1,5 +1,5 @@
 import { Icon } from "../../components/Icon";
-import { STEMS, type Analysis, type SoundSource, type StemName } from "../../lib/api";
+import { STEMS, type Analysis, type GuitarModel, type SoundSource, type StemName } from "../../lib/api";
 
 /** Режим «Дорожки»: инструментал и каждая дорожка — послушать отдельно, заглушить, скачать. */
 
@@ -49,8 +49,9 @@ export function StemsView({
   playing: boolean;
   onListen: (muted: StemName[]) => void;
   onMuted: (muted: StemName[]) => void;
-  onReanalyze: () => void;
+  onReanalyze: (model?: GuitarModel) => void;
 }) {
+  const placed = analysis?.guitar_model?.startsWith("guitab") ?? false;
   const lossless = new Set(analysis?.lossless ?? []);
   const available = STEMS.filter((s) => analysis?.stems.includes(s));
   const quality = analysis?.separation.quality ?? "standard";
@@ -70,11 +71,38 @@ export function StemsView({
           {quality !== "max" && " Обнови разбор — вокал отделится сильной моделью, инструментал станет чище."}
         </p>
         {(quality !== "max" || lossless.size === 0) && (
-          <button type="button" className="btn btn-ghost h-9 px-4 text-small" onClick={onReanalyze}>
+          <button type="button" className="btn btn-ghost h-9 px-4 text-small" onClick={() => { onReanalyze(); }}>
             <Icon name="retry" size={15} /> Разделить в максимальном качестве
           </button>
         )}
       </header>
+
+      {analysis?.guitar_source === "guitar" && (
+        <section className="panel space-y-3 p-5" aria-label="Ноты гитары">
+          <p className="font-display text-[26px] leading-none font-[740] uppercase">Ноты гитары</p>
+          <p className="text-small text-text-dim">
+            {placed
+              ? "Гитару слушала точная модель (Guitab): она слышит струну и лад каждой ноты, и партия «как в записи» пишется там, где сыграна."
+              : "Гитару слушала обычная модель: она слышит только высоту нот, а где сыграть ноту на грифе, Fretlines решает сам."}
+          </p>
+          <button
+            type="button"
+            className="btn btn-ghost h-9 px-4 text-small"
+            onClick={() => {
+              onReanalyze(placed ? "basic-pitch" : "guitab");
+            }}
+          >
+            <Icon name="retry" size={15} /> {placed ? "Переразобрать обычной моделью" : "Переразобрать точной моделью"}
+          </button>
+          {!placed && (
+            <p className="text-[12px] leading-snug text-text-dim">
+              Точная модель лучше всего слышит акустику и чистую электрогитару в стандартном строе. Песня разбирается
+              заново целиком. Веса модели (24 МБ) скачаются один раз; они только для некоммерческого использования
+              (CC BY-NC-SA 4.0).
+            </p>
+          )}
+        </section>
+      )}
 
       <section className="panel flex flex-wrap items-center gap-4 p-5" aria-label="Инструментал">
         <div className="min-w-[200px] flex-1">

@@ -116,12 +116,15 @@ What to know before turning it on:
   **non-commercial use only**.
 - GuitarSet is the model's home ground: the same guitar and room were in its training data. Its
   author reports about 0.85 for pitches and 0.65-0.72 for string and fret on clean electric
-  guitar, and it was not tested on heavy distortion. It has not been measured here on guitar
-  stems separated from full songs.
+  guitar, and it was not tested on heavy distortion. Separation itself does not hurt it: mixed
+  with drums, bass and keys and separated again by Demucs, the same recordings give the same
+  figures (see the benchmarks). Real songs with their own guitars were not measured.
 - Standard tuning only, frets 0-19. With another tuning, a capo or a transposed key the string
   and fret are used where they still give the same note, and Fretlines places the rest itself.
 - The guitar step takes about five times longer on a CPU (still several times faster than the
-  song plays). Songs analysed before need "Update analysis" to get the new notes.
+  song plays).
+- One song can be switched without touching `.env`: the "Tracks" tab of the studio has a
+  "Guitar notes" block that analyses the song again with the other model.
 
 ## Getting started
 

@@ -41,6 +41,7 @@ class JobRunner:
         self._separation = separation  # качество дорожек — см. Settings.separation
         self._guitar_model = guitar_model  # чем слушать гитару — см. Settings.guitar_model
         self._queue: queue.Queue[str | None] = queue.Queue()
+        self._guitar_models: dict[str, str] = {}  # песня → чем слушать гитару в этом разборе
         self._lock = threading.Lock()
         self._current: tuple[str, BaseProcess] | None = None
         self._thread = threading.Thread(target=self._loop, name="fretlines-jobs", daemon=True)
@@ -67,7 +68,13 @@ class JobRunner:
             for song in stale:
                 self.submit(song.id)
 
-    def submit(self, song_id: str) -> None:
+    def submit(self, song_id: str, guitar_model: str | None = None) -> None:
+        """guitar_model — чем слушать гитару именно в этом разборе (иначе как в настройках)."""
+        with self._lock:
+            if guitar_model:
+                self._guitar_models[song_id] = guitar_model
+            else:
+                self._guitar_models.pop(song_id, None)
         self._queue.put(song_id)
 
     def cancel(self, song_id: str) -> None:
@@ -93,6 +100,8 @@ class JobRunner:
                 song = session.get(Song, song_id)
                 if song is None or song.status != "queued":
                     continue
+            with self._lock:
+                guitar_model = self._guitar_models.pop(song_id, self._guitar_model)
             process = self._context.Process(
                 target=run_job,
                 args=(
@@ -102,7 +111,7 @@ class JobRunner:
                     self._device,
                     self._lyrics,
                     self._separation,
-                    self._guitar_model,
+                    guitar_model,
                 ),
                 name=f"fretlines-analysis-{song_id[:8]}",
                 daemon=True,

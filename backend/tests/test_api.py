@@ -143,3 +143,18 @@ def test_arrangement_accepts_manual_chord_fixes(client: TestClient, ready_song: 
         url, json={"players": players, "chord_fixes": [{"start": 0, "end": 4, "chord": "???"}]}
     )
     assert bad.status_code == 422
+
+
+def test_retry_can_pick_the_guitar_model_for_this_run(client: TestClient, ready_song: str) -> None:
+    # Разбор показывает, чем распознаны ноты гитары (у старых разборов — пусто).
+    assert "guitar_model" in client.get(f"/api/songs/{ready_song}/analysis").json()
+    runner = client.app.state.runner  # type: ignore[attr-defined]
+    asked = client.post(f"/api/songs/{ready_song}/retry", params={"guitar_model": "guitab"})
+    assert asked.status_code == 200
+    assert asked.json()["status"] == "queued"
+    assert runner._guitar_models == {ready_song: "guitab"}
+    # Неизвестную модель не принимаем.
+    assert (
+        client.post(f"/api/songs/{ready_song}/retry", params={"guitar_model": "magic"}).status_code
+        == 422
+    )

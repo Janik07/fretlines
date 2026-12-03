@@ -181,7 +181,13 @@ def delete_song(
 
 
 @router.post("/songs/{song_id}/retry")
-def retry_song(song_id: str, engine: EngineDep, runner: RunnerDep) -> SongOut:
+def retry_song(
+    song_id: str,
+    engine: EngineDep,
+    runner: RunnerDep,
+    guitar_model: Annotated[Literal["basic-pitch", "guitab"] | None, Query()] = None,
+) -> SongOut:
+    """Разобрать песню заново. guitar_model — чем слушать гитару в этот раз (см. Settings)."""
     with session_scope(engine) as session:
         song = session.get(Song, song_id)
         if song is None:
@@ -191,7 +197,7 @@ def retry_song(song_id: str, engine: EngineDep, runner: RunnerDep) -> SongOut:
         song.status, song.stage, song.progress = "queued", None, 0.0
         song.error_code = song.error_message = None
         session.commit()
-    runner.submit(song_id)
+    runner.submit(song_id, guitar_model)
     _transcription.cache_clear()
     return SongOut.of(song)
 
@@ -261,6 +267,7 @@ def song_analysis(song_id: str, settings: SettingsDep, engine: EngineDep) -> dic
         "guitar_source": tx.get("guitar_source", ""),
         "guitar_tone": tx.get("guitar_tone", ""),
         "guitar_sound": tx.get("guitar_sound", ""),
+        "guitar_model": data.get("guitar_model", ""),
         "counts": {
             "chords": len(tx["chords"]),
             "melody": len(tx["melody"]),

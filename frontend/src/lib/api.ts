@@ -88,6 +88,9 @@ export interface Meta {
   limits: { max_upload_mb: number; max_video_upload_mb: number; max_minutes: number };
 }
 
+/** Модель для нот гитары: basic-pitch — только высоты, guitab — ещё струна и лад. */
+export type GuitarModel = "basic-pitch" | "guitab";
+
 export interface Analysis {
   version: number;
   /** Разбор сделан старой версией: нет темпа по тактам, гитары из записи и текста. */
@@ -107,6 +110,8 @@ export interface Analysis {
   guitar_tone: "" | "acoustic" | "clean" | "distorted";
   /** Какой пресет электро ближе к записи (funk, ambient, metal…); пусто — не электро или старый разбор. */
   guitar_sound?: string;
+  /** Чем распознаны ноты гитары: guitab-e25 слышит струну и лад; пусто — старый разбор или нот нет. */
+  guitar_model?: string;
   counts: { chords: number; melody: number; bass: number; guitar: number; lyrics_lines: number };
   /** Как разделяли на дорожки: max — вокал отдельной моделью, потом Demucs по инструменталу. */
   separation: { quality: "standard" | "max"; models: string[] };
@@ -231,7 +236,8 @@ export const api = {
   update: (id: string, patch: { title?: string; artist?: string; setup?: StudioSetup }) =>
     request<Song>(`/songs/${id}`, json("PATCH", patch)),
   remove: (id: string) => request<undefined>(`/songs/${id}`, { method: "DELETE" }),
-  retry: (id: string) => request<Song>(`/songs/${id}/retry`, { method: "POST" }),
+  retry: (id: string, guitarModel?: GuitarModel) =>
+    request<Song>(`/songs/${id}/retry${guitarModel ? `?guitar_model=${guitarModel}` : ""}`, { method: "POST" }),
   peaks: (id: string) => request<{ peaks: number[]; duration: number | null }>(`/songs/${id}/peaks`),
   analysis: (id: string) => request<Analysis>(`/songs/${id}/analysis`),
   arrangement: (id: string, setup: StudioSetup) =>
