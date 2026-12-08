@@ -16,7 +16,8 @@ const FRET_W = 64;
 const STRING_GAP = 34;
 const PAD_LEFT = 58;
 const PAD_TOP = 30;
-const WINDOW = 12; // столько ладов видно разом
+const WIDE = 12; // столько ладов видно разом на широком экране
+const NARROW = 7; // …и на телефоне: меньше ладов, зато кружки читаются
 const AHEAD = 8; // на столько шагов вперёд показываем следующие ноты (две доли)
 
 /** Позиция плеера в шагах сетки (шестнадцатых) по тикам alphaTab и границам тактов. */
@@ -127,10 +128,25 @@ export function FretboardView({
 }) {
   const beats = part.beats;
   const step = useStep(subscribe, bars, barSteps);
+  const frame = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(WIDE);
+  useEffect(() => {
+    const element = frame.current;
+    if (!element) return;
+    const fit = () => {
+      setShown(element.clientWidth < 520 ? NARROW : element.clientWidth < 760 ? 10 : WIDE);
+    };
+    fit();
+    const observer = new ResizeObserver(fit);
+    observer.observe(element);
+    return () => {
+      observer.disconnect();
+    };
+  }, []);
   const strings = Math.max(stringNames.length, 4);
   const lastFret = useMemo(() => {
     const highest = beats.reduce((top, beat) => Math.max(top, ...beat.notes.map((n) => n[1])), 0);
-    return Math.max(WINDOW, Math.min(24, highest + 2));
+    return Math.max(WIDE, Math.min(24, highest + 2));
   }, [beats]);
 
   const index = beatIndex(beats, step);
@@ -140,10 +156,10 @@ export function FretboardView({
   // Окно грифа едет за рукой: смотрим на то, что звучит, и на ближайшее следующее событие.
   const focus = (sounding ? current : upcoming[0]) ?? current ?? beats[0];
   const hand = focus?.hand ?? 0;
-  const first = Math.max(0, Math.min(lastFret - WINDOW, hand - 3));
+  const first = Math.max(0, Math.min(lastFret - shown, hand - (shown > NARROW ? 3 : 2)));
 
   const [chordNow, chordNext] = chordsAt(chart, barSteps, step);
-  const width = PAD_LEFT + WINDOW * FRET_W + 24;
+  const width = PAD_LEFT + shown * FRET_W + 24;
   const height = PAD_TOP + (strings - 1) * STRING_GAP + 54;
   const y = (string: number) => PAD_TOP + (string - 1) * STRING_GAP;
   const x = (fret: number) => (fret === 0 ? -20 : (fret - 0.5) * FRET_W);
@@ -209,7 +225,7 @@ export function FretboardView({
           </p>
         )}
       </div>
-      <div className="panel overflow-hidden p-3">
+      <div ref={frame} className="panel overflow-hidden p-3">
         <svg viewBox={`0 0 ${String(width)} ${String(height)}`} className="block w-full" role="img" aria-label="Гриф: какие лады зажимать сейчас">
           <g transform={`translate(${String(PAD_LEFT)} 0)`}>
             <g style={{ transform: `translateX(${String(-first * FRET_W)}px)`, transition: "transform 420ms cubic-bezier(.22,.8,.3,1)" }}>
