@@ -7,6 +7,7 @@ from dataclasses import dataclass, field, replace
 from typing import Any
 
 from arranger.edits import ChordEdit, ChordRename, apply_fixes
+from arranger.fingers import beat_fingers
 from arranger.instruments import DISTORTED, InstrumentKind, make_instrument, resolve_tone
 from arranger.model import (
     STEPS_PER_BEAT,
@@ -266,6 +267,26 @@ def arrange(
     )
 
 
+def _beats_dict(part: Part) -> list[dict[str, Any]]:
+    """События партии для вида «Гриф»: когда, какие струны и лады, каким пальцем, какой удар."""
+    played = [b for b in part.beats if b.notes]
+    strings = max([6, *(n.string for b in played for n in b.notes)])
+    return [
+        {
+            "start": beat.start,
+            "duration": beat.duration,
+            "notes": [
+                [note.string, note.fret, finger]
+                for note, finger in zip(beat.notes, held.fingers, strict=True)
+            ],
+            "stroke": beat.stroke,
+            "barre": held.barre,
+            "hand": held.hand,
+        }
+        for beat, held in zip(played, beat_fingers(played, strings), strict=True)
+    ]
+
+
 def _shape_dict(shape: ChordShape) -> dict[str, Any]:
     return {
         "name": shape.name,
@@ -296,6 +317,7 @@ def arrangement_to_dict(arr: Arrangement) -> dict[str, Any]:
                 "capo": p.capo,
                 "tone": p.tone,
                 "notes": sum(len(b.notes) > 0 for b in p.beats),
+                "beats": _beats_dict(p),
                 "shapes": [
                     {**_shape_dict(s), "options": [_shape_dict(o) for o in s.options]}
                     for s in p.shapes
