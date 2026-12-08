@@ -165,6 +165,16 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
   if ((mode === "mine" || mode === "score") && mode !== tabsMode) setTabsMode(mode);
   const visible = useMemo(() => (tabsMode === "mine" ? [mineIndex] : null), [tabsMode, mineIndex]);
   const controls = useAlphaTab(host, scroller, arrangement?.alphatex ?? null, visible, theme);
+  const tabsShown = mode === "mine" || mode === "score";
+  const follow = useRef(controls.setFollow);
+  useEffect(() => {
+    follow.current = controls.setFollow;
+  });
+  useEffect(() => {
+    // Пока табы скрыты, страница не должна ехать за их курсором — иначе уезжает то, что открыто.
+    follow.current(tabsShown);
+    if (!tabsShown && scroller.current) scroller.current.scrollTop = 0;
+  }, [tabsShown]);
   const { view } = controls;
 
   const timeline = useMemo<Timeline | null>(
@@ -413,6 +423,7 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
             {mode === "fretboard" && arrangement && minePart && (
               <FretboardView
                 part={minePart}
+                chart={arrangement.chart}
                 stringNames={meta?.tunings.find((t) => t.id === minePart.tuning)?.notes ?? []}
                 barSteps={arrangement.beats_per_bar * arrangement.steps_per_beat}
                 bars={controls.bars}

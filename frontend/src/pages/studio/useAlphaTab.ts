@@ -111,6 +111,8 @@ export interface AlphaTabControls {
   seekBar: (delta: number) => void;
   seekRatio: (ratio: number) => void;
   seekTick: (tick: number) => void;
+  /** Прокручивать ли страницу за курсором табов: выключается, когда табы скрыты (гриф, аккорды…). */
+  setFollow: (on: boolean) => void;
   toggleLoop: () => void;
   setSpeed: (speed: number) => void;
   toggleMetronome: () => void;
@@ -283,6 +285,14 @@ export function useAlphaTab(
     playPause: () => {
       withApi((api) => {
         api.playPause();
+      });
+    },
+    setFollow: (on) => {
+      withApi((api) => {
+        const mode = on ? alphaTab.ScrollMode.Continuous : alphaTab.ScrollMode.Off;
+        if (api.settings.player.scrollMode === mode) return;
+        api.settings.player.scrollMode = mode;
+        api.updateSettings();
       });
     },
     seekTick: (tick) => {

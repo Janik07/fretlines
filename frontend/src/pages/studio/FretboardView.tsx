@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { PartBeat, PartInfo } from "../../lib/api";
+import type { ChartChord, PartBeat, PartInfo } from "../../lib/api";
+import { prettyChord } from "../../lib/format";
 import type { BarTicks, PlayerTick } from "./useAlphaTab";
 
 /** Цвет пальца: 1 — указательный … 4 — мизинец. Подобраны так, чтобы различаться и без цвета — по цифре в легенде. */
@@ -92,14 +93,32 @@ function beatIndex(beats: PartBeat[], step: number): number {
   return found;
 }
 
+/** Аккорд, который звучит на шаге, и следующий за ним — по сетке аккордов песни. */
+function chordsAt(chart: ChartChord[][], barSteps: number, step: number): [string, string] {
+  const marks = chart.flatMap((bar, index) => bar.map((chord) => ({ at: index * barSteps + chord.offset, name: chord.name })));
+  let now = "";
+  let next = "";
+  for (const mark of marks) {
+    if (mark.at <= step) now = mark.name;
+    else if (mark.name !== now) {
+      next = mark.name;
+      break;
+    }
+  }
+  return [now, next];
+}
+
 export function FretboardView({
   part,
+  chart,
   stringNames,
   barSteps,
   bars,
   subscribe,
 }: {
   part: PartInfo;
+  /** Сетка аккордов песни по тактам — для подписи «сейчас» и «дальше». */
+  chart: ChartChord[][];
   /** Ноты открытых струн, первая — тонкая. */
   stringNames: string[];
   barSteps: number;
@@ -123,6 +142,7 @@ export function FretboardView({
   const hand = focus?.hand ?? 0;
   const first = Math.max(0, Math.min(lastFret - WINDOW, hand - 3));
 
+  const [chordNow, chordNext] = chordsAt(chart, barSteps, step);
   const width = PAD_LEFT + WINDOW * FRET_W + 24;
   const height = PAD_TOP + (strings - 1) * STRING_GAP + 54;
   const y = (string: number) => PAD_TOP + (string - 1) * STRING_GAP;
@@ -178,7 +198,17 @@ export function FretboardView({
   }
 
   return (
-    <div className="sticky top-0 z-[1] mx-auto max-w-[980px] space-y-4 bg-bg px-4 pt-5 pb-28 sm:px-6">
+    <div className="mx-auto max-w-[980px] space-y-4 px-4 pt-5 pb-28 sm:px-6">
+      <div className="flex items-baseline justify-between gap-4 px-1">
+        <p className="font-display text-[34px] leading-none font-[780]" aria-label="Аккорд сейчас">
+          {chordNow ? prettyChord(chordNow) : "—"}
+        </p>
+        {chordNext && (
+          <p className="text-small text-text-dim">
+            дальше <span className="font-semibold text-text">{prettyChord(chordNext)}</span>
+          </p>
+        )}
+      </div>
       <div className="panel overflow-hidden p-3">
         <svg viewBox={`0 0 ${String(width)} ${String(height)}`} className="block w-full" role="img" aria-label="Гриф: какие лады зажимать сейчас">
           <g transform={`translate(${String(PAD_LEFT)} 0)`}>
