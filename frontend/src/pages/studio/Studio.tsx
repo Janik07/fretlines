@@ -19,6 +19,7 @@ import {
   type StudioSetup,
 } from "../../lib/api";
 import { keyWords, prettyChord } from "../../lib/format";
+import { FretboardView } from "./FretboardView";
 import { EASE_FILM } from "../../lib/motion";
 import { navigate, type Route } from "../../lib/router";
 import { useThemeStore } from "../../store/theme";
@@ -33,7 +34,7 @@ import { download, useAlphaTab } from "./useAlphaTab";
 import { useRecording } from "./useRecording";
 import { useStudioSound } from "./useStudioSound";
 
-type Mode = "mine" | "score" | "chords" | "text" | "stems";
+type Mode = "mine" | "score" | "fretboard" | "chords" | "text" | "stems";
 
 function fileName(title: string): string {
   return title.replace(/[\\/:*?"<>|]+/g, " ").trim().slice(0, 80) || "fretlines";
@@ -302,6 +303,7 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
   const modes: { value: Mode; label: string }[] = [
     { value: "mine", label: narrow ? "Моя" : "Моя партия" },
     { value: "score", label: narrow ? "Все" : "Партитура" },
+    { value: "fretboard", label: "Гриф" },
     { value: "chords", label: "Аккорды" },
   ];
   if (lyrics) modes.push({ value: "text", label: "Текст" });
@@ -408,6 +410,15 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
                 {arranging && <span className="pulse-soft">· пересчитываю…</span>}
               </div>
             )}
+            {mode === "fretboard" && arrangement && minePart && (
+              <FretboardView
+                part={minePart}
+                stringNames={meta?.tunings.find((t) => t.id === minePart.tuning)?.notes ?? []}
+                barSteps={arrangement.beats_per_bar * arrangement.steps_per_beat}
+                bars={controls.bars}
+                subscribe={controls.subscribe}
+              />
+            )}
             {mode === "chords" && arrangement && (
               <motion.div
                 initial={{ opacity: 0, y: 8 }}
@@ -462,8 +473,8 @@ export function Studio({ song, route, onRefresh }: { song: Song; route: Route; o
             {/* Табы остаются в разметке (alphaTab не пересчитывает раскладку), просто скрыты. */}
             <div
               ref={host}
-              aria-hidden={mode === "chords" || mode === "text" || mode === "stems"}
-              className={`at-surface px-2 pt-2 pb-24 ${mode === "chords" || mode === "text" || mode === "stems" ? "invisible max-h-0 overflow-hidden" : ""}`}
+              aria-hidden={mode !== "mine" && mode !== "score"}
+              className={`at-surface px-2 pt-2 pb-24 ${mode !== "mine" && mode !== "score" ? "invisible max-h-0 overflow-hidden" : ""}`}
             />
             {view.error && (
               <p className="m-6 text-small text-danger">Не получилось показать табы: {view.error}</p>

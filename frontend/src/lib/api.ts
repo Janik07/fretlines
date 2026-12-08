@@ -161,8 +161,23 @@ export interface PartInfo {
    *  drive, fuzz, lead, metal, finger, pick. */
   tone: string;
   notes: number;
+  /** События партии для вида «Гриф» (у ответов старого сервера поля может не быть). */
+  beats: PartBeat[];
   shapes: ChordShape[];
   warnings: string[];
+}
+
+/** Одно событие партии: шаг сетки, длительность в шагах и ноты — [струна, лад, палец]. */
+export interface PartBeat {
+  start: number;
+  duration: number;
+  /** Струна (1 — тонкая), лад от каподастра, палец: 1–4, 0 — открытая струна, -1 — глухая нота. */
+  notes: [number, number, number][];
+  stroke: "down" | "up" | null;
+  /** Лад баррэ, если указательный лежит на нескольких струнах. */
+  barre: number | null;
+  /** Лад указательного пальца: по нему гриф едет за рукой. */
+  hand: number;
 }
 
 export interface Arrangement {

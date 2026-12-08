@@ -46,6 +46,9 @@ Everything runs on your own computer: songs and analyses never leave it.
   shapes are chosen together so that changes are easy: short hand moves, fingers that stay
   in place, more care where chords change fast. Click a diagram to take the chord another
   way.
+- **Fretboard view:** the "Fretboard" tab shows your part on the neck in time with the music:
+  a circle on the string and fret to press, coloured by finger, with the next notes fading in
+  ahead of time, the barre as a bar and the direction of each strum. The neck follows the hand.
 - **Fix the analysis by hand:** click a chord on the chart and type the right one, for this
   spot or for the whole song. Parts and shapes are recalculated at once.
 - **Band setup:** 1–4 players with Solo / Duo / Trio / Quartet presets. Each player has their
